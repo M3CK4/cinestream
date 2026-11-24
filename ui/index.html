@@ -1,0 +1,2295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a24">
+<title>CineStream - Movies & Series</title>
+<style>
+:root{--bg-main:#0f0f14;--bg-card:#1a1a24;--bg-hover:#252535;--text-main:#fff;--text-muted:#8a8a9a;--accent-color:#e50914;--green:#22c55e;--border-color:#2a2a3a;--wt-color:#7c3aed;--wt-color-dim:rgba(124,58,237,.15);--hd:#f5c518;--lib-color:#3b82f6;--lib-color-dim:rgba(59,130,246,.15)}
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg-main);color:var(--text-main);overflow-x:hidden;-webkit-tap-highlight-color:transparent}
+button{font-family:inherit}
+.hidden{display:none!important}
+
+/* ---------- Header ---------- */
+header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) minmax(190px,auto);grid-template-areas:"logo search auth";align-items:center;gap:24px;padding:14px 40px;background:var(--bg-card);border-bottom:1px solid var(--border-color);position:sticky;top:0;z-index:100}
+.logo{font-size:24px;font-weight:700;color:var(--accent-color);letter-spacing:1px;cursor:pointer;white-space:nowrap;grid-area:logo}
+.header-center{width:100%;max-width:440px;justify-self:center;grid-area:search}
+.search-container{position:relative;width:100%}
+#search-input{width:100%;padding:10px 15px;border-radius:20px;border:1px solid var(--border-color);background:var(--bg-main);color:var(--text-main);outline:none;font-size:14px}
+#search-input:focus{border-color:var(--accent-color)}
+.search-dropdown{position:absolute;top:110%;left:0;width:100%;background:var(--bg-card);border:1px solid var(--border-color);border-radius:8px;max-height:400px;overflow-y:auto;display:none;z-index:200}
+.search-item{display:flex;gap:10px;padding:10px;cursor:pointer;border-bottom:1px solid var(--border-color)}
+.search-item:hover{background:var(--bg-hover)}
+.search-item img{width:40px;height:60px;object-fit:cover;border-radius:4px}
+.search-item-info h4{font-size:14px;margin-bottom:4px}
+.search-item-info p{font-size:12px;color:var(--text-muted)}
+.nav-actions{grid-area:auth;display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
+.auth-buttons,.user-menu{justify-self:end}
+.auth-buttons{display:flex;gap:10px;align-items:center}
+.icon-nav-btn{width:38px;height:38px;border:1px solid var(--border-color);border-radius:6px;background:var(--bg-main);color:var(--text-main);font-size:20px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0}
+.icon-nav-btn:hover{border-color:var(--accent-color);color:var(--accent-color)}
+.icon-nav-btn.active{border-color:var(--lib-color);color:var(--lib-color);background:var(--lib-color-dim)}
+.random-btn:hover{transform:rotate(12deg)}
+.auth-btn{padding:8px 20px;border-radius:4px;cursor:pointer;font-size:14px;border:1px solid var(--border-color);background:transparent;color:var(--text-main);transition:all .2s;white-space:nowrap}
+.auth-btn:hover{border-color:var(--accent-color);color:var(--accent-color)}
+.auth-btn.primary{background:var(--accent-color);border-color:var(--accent-color);color:#fff}
+.auth-btn.primary:hover{background:#c00710;color:#fff}
+.user-menu{position:relative}
+.user-menu-btn{display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:4px;cursor:pointer;background:var(--bg-main);border:1px solid var(--border-color);color:var(--text-main);font-size:14px;white-space:nowrap;max-width:180px}
+.user-menu-btn #username-display{overflow:hidden;text-overflow:ellipsis}
+.user-menu-btn:hover{border-color:var(--accent-color)}
+.user-dropdown{position:absolute;top:calc(100% + 6px);right:0;width:160px;background:var(--bg-card);border:1px solid var(--border-color);border-radius:8px;overflow:hidden;display:none;z-index:200;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.user-dropdown.open{display:block}
+.user-dropdown-item{padding:12px 16px;cursor:pointer;font-size:14px;color:var(--text-main);transition:background .2s}
+.user-dropdown-item:hover{background:var(--bg-hover)}
+.user-dropdown-item.danger{color:var(--accent-color)}
+
+/* ---------- Modals ---------- */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:1000;opacity:0;pointer-events:none;transition:opacity .25s;padding:16px}
+.modal-overlay.open{opacity:1;pointer-events:all}
+.modal-card{background:var(--bg-card);border:1px solid var(--border-color);border-radius:12px;padding:32px;width:420px;max-width:100%;max-height:100%;overflow-y:auto;transform:translateY(10px) scale(.97);transition:transform .25s;position:relative}
+.modal-overlay.open .modal-card{transform:none}
+.modal-tabs{display:flex;margin-bottom:24px;border-bottom:1px solid var(--border-color)}
+.modal-tab{flex:1;padding:12px;text-align:center;cursor:pointer;color:var(--text-muted);font-size:15px;font-weight:600;border-bottom:2px solid transparent;transition:all .2s}
+.modal-tab:hover{color:var(--text-main)}
+.modal-tab.active{color:var(--accent-color);border-bottom-color:var(--accent-color)}
+.auth-close{position:absolute;top:12px;right:14px;background:none;border:none;color:var(--text-muted);font-size:24px;cursor:pointer;width:36px;height:36px}
+.auth-close:hover{color:var(--text-main)}
+.auth-input{width:100%;padding:12px 16px;border-radius:6px;border:1px solid var(--border-color);background:var(--bg-main);color:var(--text-main);font-size:14px;outline:none;margin-bottom:16px}
+.auth-input:focus{border-color:var(--accent-color)}
+.auth-submit{width:100%;padding:12px;border-radius:6px;border:none;background:var(--accent-color);color:#fff;font-size:15px;font-weight:600;cursor:pointer;transition:background .2s}
+.auth-submit:hover{background:#c00710}
+.auth-submit:disabled{opacity:.5;cursor:not-allowed}
+.auth-error{color:var(--accent-color);font-size:13px;text-align:center;margin-top:12px;min-height:20px}
+.random-modal-card{width:760px;padding:0;overflow:hidden}
+.random-content{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:390px}
+.random-poster{background:var(--bg-hover);min-height:390px}
+.random-poster img{width:100%;height:100%;object-fit:cover;display:block}
+.random-details{padding:30px 32px;display:flex;flex-direction:column;min-width:0}
+.random-details h2{font-size:28px;line-height:1.2;margin:18px 0 8px}
+.random-meta{color:var(--accent-color);font-size:13px;font-weight:700;margin-bottom:12px}
+.random-genres{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.random-description{color:var(--text-muted);font-size:14px;line-height:1.6;margin-bottom:16px}
+.random-cast{color:var(--text-muted);font-size:13px;line-height:1.5;margin-bottom:20px}
+.random-cast strong{color:var(--text-main)}
+.random-actions{display:flex;gap:10px;margin-top:auto}
+.random-actions button{flex:1;padding:12px;border-radius:6px;font-size:14px;font-weight:700;cursor:pointer}
+.random-play-btn{border:1px solid var(--accent-color);background:var(--accent-color);color:#fff}
+.random-skip-btn,.random-cancel-btn{border:1px solid var(--border-color);background:var(--bg-hover);color:var(--text-main)}
+.random-actions button:hover{filter:brightness(1.15)}
+.random-loading{display:flex;align-items:center;justify-content:center;min-height:390px;color:var(--text-muted)}
+
+/* ---------- Layout ---------- */
+.view-container{padding:20px 16px;max-width:1600px;margin:0 auto}
+.section-title{font-size:22px;margin-bottom:18px;border-left:4px solid var(--accent-color);padding-left:14px}
+.trending-header-row{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:4px}
+.trending-header-row .section-title{margin-bottom:0}
+.filter-controls{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.filter-select{padding:8px 30px 8px 10px;border:1px solid var(--border-color);border-radius:6px;background:var(--bg-card);color:var(--text-main);font-size:13px;outline:none;cursor:pointer}
+.filter-select:focus{border-color:var(--accent-color)}
+.filter-toggle{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;color:var(--text-muted);font-size:14px}
+.filter-toggle input{display:none}
+.toggle-switch{width:38px;height:22px;border-radius:12px;background:var(--bg-hover);border:1px solid var(--border-color);position:relative;transition:background .2s;flex-shrink:0}
+.toggle-switch::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--text-muted);transition:transform .2s,background .2s}
+.filter-toggle input:checked + .toggle-switch{background:rgba(229,9,20,.25);border-color:var(--accent-color)}
+.filter-toggle input:checked + .toggle-switch::after{transform:translateX(16px);background:var(--accent-color)}
+.pagination{display:flex;align-items:center;justify-content:center;gap:14px;margin:16px 0}
+.page-btn{padding:9px 18px;border-radius:6px;border:1px solid var(--border-color);background:var(--bg-card);color:var(--text-main);cursor:pointer;font-size:14px;font-weight:600;transition:all .15s}
+.page-btn:hover:not(:disabled){border-color:var(--accent-color);color:var(--accent-color)}
+.page-btn:disabled{opacity:.35;cursor:not-allowed}
+.page-indicator{color:var(--text-muted);font-size:14px;min-width:90px;text-align:center}
+
+/* Home = grid on the left, preview column on the right, always visible, no overlay */
+.home-layout{display:flex;align-items:flex-start;gap:20px}
+.home-main{flex:1;min-width:0;container-type:inline-size;container-name:home}
+
+/* 5 columns x 5 rows on desktop; fewer columns as the available width shrinks */
+.media-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:32px}
+@container home (min-width:480px){.media-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}}
+@container home (min-width:680px){.media-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container home (min-width:860px){.media-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}}
+@supports not (container-type:inline-size){.media-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+
+.media-card{background:var(--bg-card);border-radius:8px;overflow:hidden;cursor:pointer;transition:transform .2s,box-shadow .2s;position:relative;min-width:0}
+@media (hover:hover){.media-card:hover{transform:scale(1.04);box-shadow:0 4px 15px rgba(229,9,20,.4);z-index:2}}
+.media-card:focus-visible{outline:2px solid var(--accent-color)}
+.media-card.preview-selected{outline:3px solid var(--accent-color);outline-offset:-3px}
+.card-poster{position:relative;aspect-ratio:2/3;background:var(--bg-hover)}
+.card-poster img{width:100%;height:100%;object-fit:cover;display:block}
+.media-card-info{padding:10px 12px}
+.media-card-title{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.media-card-meta{font-size:12px;color:var(--text-muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-badge{position:absolute;z-index:5;pointer-events:none}
+.card-badge.hd{top:8px;right:8px;background:rgba(0,0,0,.78);border:1px solid var(--hd);color:var(--hd);font-size:11px;font-weight:800;letter-spacing:.5px;padding:2px 6px;border-radius:4px;line-height:1.3}
+.card-badge.check{top:8px;left:8px;width:26px;height:26px;border-radius:50%;background:rgba(34,197,94,.92);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.5)}
+.card-badge.lib{bottom:8px;left:8px;width:24px;height:24px;border-radius:50%;background:rgba(59,130,246,.92);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.5)}
+
+/* Continue Watching row */
+.continue-row{display:flex;gap:14px;overflow-x:auto;padding:6px 2px 12px;margin-bottom:24px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.continue-row .media-card{flex:0 0 150px;scroll-snap-align:start}
+.continue-row .media-card:hover{transform:translateY(-3px)}
+@media (min-width:700px){.continue-row .media-card{flex-basis:170px}}
+.continue-progress-track{position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(255,255,255,.2);z-index:5}
+.continue-progress-fill{height:100%;background:var(--accent-color)}
+.continue-card-meta-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.continue-card-meta-row .media-card-title{flex:1;min-width:0}
+.continue-remove-btn{background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:18px;line-height:1;padding:4px 6px;border-radius:4px;flex-shrink:0}
+.continue-remove-btn:hover{color:var(--accent-color);background:var(--bg-hover)}
+
+/* ---------- Preview column (always visible on desktop) ---------- */
+.preview-panel{display:flex;flex-direction:column;position:sticky;top:78px;width:380px;flex:0 0 380px;max-height:calc(100vh - 94px);background:var(--bg-card);border:1px solid var(--border-color);border-radius:12px;overflow:hidden}
+@media (max-width:1250px){.preview-panel{width:330px;flex-basis:330px}}
+@media (max-width:1100px) and (min-width:701px){header{grid-template-columns:auto minmax(220px,1fr) minmax(0,auto);gap:12px;padding-left:20px;padding-right:20px}.auth-btn{padding-left:12px;padding-right:12px}}
+.preview-scroll{overflow-y:auto;flex:1;overscroll-behavior:contain}
+.preview-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:320px;padding:32px;text-align:center;color:var(--text-muted);gap:10px}
+.preview-empty .preview-empty-icon{font-size:36px;opacity:.6}
+.preview-hero{position:relative;cursor:pointer;aspect-ratio:16/9;background:var(--bg-hover);overflow:hidden}
+.preview-hero img{width:100%;height:100%;object-fit:cover;display:block}
+.preview-hero::after{content:'';position:absolute;inset:auto 0 0 0;height:50%;background:linear-gradient(transparent,var(--bg-card));pointer-events:none}
+.preview-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:2}
+.preview-play span{width:62px;height:62px;border-radius:50%;background:rgba(229,9,20,.92);display:flex;align-items:center;justify-content:center;font-size:24px;padding-left:4px;box-shadow:0 6px 24px rgba(0,0,0,.55);transition:transform .15s}
+.preview-hero:hover .preview-play span{transform:scale(1.1)}
+.preview-hero .card-badge.hd{top:10px;left:10px;right:auto}
+.preview-body{padding:6px 20px 20px}
+.preview-body h2{font-size:20px;margin-bottom:6px;line-height:1.3}
+.preview-tagline{font-style:italic;color:var(--text-muted);font-size:13px;margin-bottom:8px}
+.preview-meta{color:var(--accent-color);font-weight:600;font-size:13px;margin-bottom:10px}
+.preview-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{display:inline-block;padding:3px 10px;border-radius:12px;background:var(--bg-hover);font-size:12px;color:var(--text-muted)}
+.chip.ok{background:rgba(34,197,94,.14);color:var(--green)}
+.chip.hd{background:rgba(245,197,24,.14);color:var(--hd);font-weight:700}
+.chip.lib{background:var(--lib-color-dim);color:var(--lib-color);font-weight:700}
+.preview-overview{color:var(--text-muted);font-size:13px;line-height:1.6;margin-bottom:14px}
+.preview-cast{font-size:12px;color:var(--text-muted);margin-bottom:16px;line-height:1.5}
+.preview-cast b{color:var(--text-main);font-weight:600}
+.preview-actions{display:flex;gap:8px}
+.preview-open-btn{flex:1;padding:12px;border-radius:6px;border:none;background:var(--accent-color);color:#fff;font-size:14px;font-weight:700;cursor:pointer;transition:background .2s}
+.preview-open-btn:hover{background:#c00710}
+.preview-lib-btn{flex:0 0 auto;padding:12px 16px;border-radius:6px;border:1px solid var(--lib-color);background:var(--lib-color-dim);color:var(--lib-color);font-size:14px;font-weight:700;cursor:pointer;transition:all .2s;white-space:nowrap}
+.preview-lib-btn:hover{background:var(--lib-color);color:#fff}
+.preview-lib-btn.in-library{background:var(--lib-color);color:#fff}
+.preview-hint{font-size:12px;color:var(--text-muted);margin-top:10px}
+.preview-panel-backdrop{display:none}
+
+/* ---------- Watch view ---------- */
+#watch-view{display:flex;flex-direction:column;gap:12px}
+.back-btn{background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;display:flex;align-items:center;gap:5px;padding:8px 0;align-self:flex-start}
+.back-btn:hover{color:var(--text-main)}
+.watch-layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}
+@media (max-width:1100px){.watch-layout{grid-template-columns:minmax(0,1fr) 320px}}
+@media (max-width:900px){.watch-layout{grid-template-columns:minmax(0,1fr)}}
+.player-section{min-width:0}
+.player-container{background:#000;border-radius:8px;overflow:hidden;aspect-ratio:16/9;position:relative;width:100%}
+#video-iframe{width:100%;height:100%;border:none;display:block}
+.progress-bar-container{position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(255,255,255,.1);z-index:10;display:none;pointer-events:none}
+.progress-bar-container.visible{display:block}
+.progress-bar-fill{height:100%;width:0%;background:var(--green);transition:width .5s ease;border-radius:0 2px 2px 0}
+.watch-details{margin-top:16px}
+.watch-details h1{font-size:24px;margin-bottom:8px;line-height:1.3}
+.watch-details .meta{color:var(--accent-color);font-weight:700;margin-bottom:8px;font-size:14px}
+.watch-details p{color:var(--text-muted);line-height:1.5;margin-bottom:16px;font-size:14px}
+.watch-actions-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px}
+
+.server-selector{display:flex;align-items:center;gap:8px;margin-top:12px;overflow-x:auto;padding-bottom:2px}
+.server-selector .server-label{font-size:12px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-right:4px;flex-shrink:0}
+.server-btn{padding:7px 14px;border-radius:20px;border:1px solid var(--border-color);background:var(--bg-hover);color:var(--text-muted);font-size:13px;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap;flex-shrink:0}
+.server-btn:hover{border-color:var(--accent-color);color:var(--text-main)}
+.server-btn.active{background:var(--accent-color);border-color:var(--accent-color);color:#fff}
+.watch-nav{display:flex;align-items:center;gap:10px;margin-top:10px}
+.watch-nav:empty{display:none}
+.nav-btn{padding:8px 14px;border-radius:6px;border:1px solid var(--border-color);background:var(--bg-card);color:var(--text-main);font-size:13px;font-weight:600;cursor:pointer;transition:all .15s}
+.nav-btn:hover:not(:disabled){border-color:var(--accent-color);color:var(--accent-color)}
+.nav-btn:disabled{opacity:.35;cursor:not-allowed}
+.nav-label{font-size:13px;color:var(--text-muted);flex:1;text-align:center}
+.kbd-hint{font-size:11px;color:var(--text-muted);margin-top:8px}
+.kbd-hint kbd{background:var(--bg-hover);border:1px solid var(--border-color);border-radius:3px;padding:0 5px;font-family:inherit;color:var(--text-main)}
+
+.episode-selector{background:var(--bg-card);padding:16px;border-radius:8px;border:1px solid var(--border-color);max-height:calc(100vh - 140px);overflow:hidden;display:flex;flex-direction:column;width:100%;min-width:0;position:sticky;top:78px}
+.episode-selector:empty{display:none}
+.episode-selector-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-shrink:0}
+.episode-selector-header h3{font-size:16px}
+.watched-until-btn{font-size:12px;padding:7px 10px;border-radius:6px;border:1px solid var(--green);background:rgba(34,197,94,.12);color:var(--green);cursor:pointer;white-space:nowrap;transition:all .15s}
+.watched-until-btn:hover{background:var(--green);color:#08150c}
+.watched-until-btn:disabled{opacity:.5;cursor:not-allowed}
+.season-dropdown{width:100%;padding:10px 12px;margin-bottom:12px;background:var(--bg-main);color:var(--text-main);border:1px solid var(--border-color);border-radius:6px;outline:none;flex-shrink:0;font-size:14px}
+.season-dropdown:focus{border-color:var(--accent-color)}
+.episode-list{overflow-y:auto;overflow-x:hidden;flex:1;display:flex;flex-direction:column;gap:6px;padding-right:4px;position:relative}
+.episode-item{display:flex;align-items:center;gap:10px;padding:10px;background:var(--bg-main);border-radius:6px;cursor:pointer;border-left:3px solid transparent;transition:all .15s;overflow:hidden;min-width:0;flex-shrink:0}
+.episode-item:hover{border-left-color:var(--accent-color)}
+.episode-item.active{background:rgba(229,9,20,.15);border-left-color:var(--accent-color)}
+.episode-item.active .ep-num{color:var(--accent-color)}
+.episode-item.watched{border-left-color:var(--green)}
+.episode-item.watched .ep-title{color:var(--text-muted)}
+.ep-num{font-weight:700;color:var(--text-muted);min-width:22px;font-size:13px;text-align:center;flex-shrink:0}
+.ep-info{flex:1;min-width:0;overflow:hidden}
+.ep-title{font-size:13px;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ep-desc{font-size:11px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.watch-toggle{width:30px;height:30px;border-radius:50%;flex-shrink:0;border:2px solid var(--border-color);background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:transparent;font-size:12px;font-weight:700;transition:all .15s}
+.watch-toggle:hover{border-color:var(--green);color:var(--green)}
+.watch-toggle.watched{background:var(--green);border-color:var(--green);color:#fff}
+
+.movie-watched-badge{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:20px;font-size:13px;font-weight:600;cursor:pointer;transition:all .2s;margin-top:4px;border:1px solid;user-select:none}
+.movie-watched-badge.watched{background:rgba(34,197,94,.12);color:var(--green);border-color:rgba(34,197,94,.3)}
+.movie-watched-badge.not-watched{background:var(--bg-main);color:var(--text-muted);border-color:var(--border-color)}
+.movie-watched-badge:hover{filter:brightness(1.2)}
+
+.library-badge{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:20px;font-size:13px;font-weight:600;cursor:pointer;transition:all .2s;margin-top:4px;border:1px solid;user-select:none}
+.library-badge.in-library{background:var(--lib-color-dim);color:var(--lib-color);border-color:rgba(59,130,246,.3)}
+.library-badge.not-in-library{background:var(--bg-main);color:var(--text-muted);border-color:var(--border-color)}
+.library-badge:hover{filter:brightness(1.2)}
+
+.auto-mark-status{font-size:12px;color:var(--text-muted);margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.auto-mark-status .dot{width:8px;height:8px;border-radius:50%;background:var(--accent-color);animation:pulse-dot 1.5s ease-in-out infinite;flex-shrink:0}
+.auto-mark-status.done .dot{background:var(--green);animation:none}
+.auto-mark-status.waiting .dot{background:var(--text-muted);animation:none}
+.auto-mark-status.timer-mode .dot{background:#f59e0b;animation:pulse-dot 2s ease-in-out infinite}
+.auto-mark-status.active .dot{background:var(--green)}
+.auto-mark-status .progress-pct{font-variant-numeric:tabular-nums;min-width:32px}
+.link-btn{background:none;border:none;color:var(--text-muted);text-decoration:underline;cursor:pointer;font-size:12px;padding:2px 0}
+.link-btn:hover{color:var(--text-main)}
+@keyframes pulse-dot{0%,100%{opacity:.4}50%{opacity:1}}
+
+.player-stuck-banner{position:absolute;left:50%;bottom:16px;transform:translateX(-50%) translateY(10px);z-index:20;background:rgba(15,15,20,.95);border:1px solid var(--border-color);border-radius:8px;padding:10px 14px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;width:max-content;max-width:94%}
+.player-stuck-banner.visible{opacity:1;pointer-events:all;transform:translateX(-50%)}
+.player-stuck-banner span{color:var(--text-muted);font-size:13px}
+.player-stuck-reload-btn{padding:7px 14px;border-radius:6px;border:none;background:var(--accent-color);color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.player-stuck-reload-btn.alt{background:var(--bg-hover);border:1px solid var(--border-color)}
+.player-stuck-reload-btn:hover{filter:brightness(1.15)}
+
+/* ---------- Watch Together ---------- */
+.wt-btn{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600;border:1px solid var(--wt-color);background:var(--wt-color-dim);color:var(--wt-color);transition:all .2s;margin-top:14px;user-select:none}
+.wt-btn:hover{background:var(--wt-color);color:#fff}
+.wt-panel{background:var(--bg-card);border:1px solid var(--wt-color);border-radius:10px;padding:16px;margin-top:16px;animation:wt-slide-in .3s ease}
+@keyframes wt-slide-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.wt-panel-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border-color)}
+.wt-panel-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:var(--wt-color)}
+.wt-live-dot{width:10px;height:10px;border-radius:50%;background:var(--wt-color);animation:wt-pulse 2s ease-in-out infinite}
+@keyframes wt-pulse{0%,100%{opacity:.4;box-shadow:0 0 0 0 rgba(124,58,237,.4)}50%{opacity:1;box-shadow:0 0 0 6px rgba(124,58,237,0)}}
+.wt-panel-code{font-size:13px;color:var(--text-muted);background:var(--bg-main);padding:4px 10px;border-radius:4px;font-family:monospace;letter-spacing:1px}
+.wt-section-label{font-size:12px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;font-weight:600}
+.wt-participants{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.wt-participant{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;background:var(--bg-main);font-size:13px;border:1px solid var(--border-color)}
+.wt-participant.host{border-color:var(--wt-color);background:var(--wt-color-dim)}
+.wt-participant .wt-avatar{width:22px;height:22px;border-radius:50%;background:var(--wt-color);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.wt-participant:not(.host) .wt-avatar{background:var(--border-color)}
+.wt-host-badge{font-size:10px;color:var(--wt-color);font-weight:700}
+.wt-share-row{display:flex;gap:6px;margin-bottom:14px}
+.wt-share-input{flex:1;padding:8px 12px;border-radius:6px;border:1px solid var(--border-color);background:var(--bg-main);color:var(--text-main);font-size:13px;outline:none;min-width:0}
+.wt-share-input:focus{border-color:var(--wt-color)}
+.wt-copy-btn{padding:8px 14px;border-radius:6px;border:1px solid var(--wt-color);background:var(--wt-color-dim);color:var(--wt-color);cursor:pointer;font-size:12px;font-weight:600;transition:all .15s;white-space:nowrap}
+.wt-copy-btn:hover{background:var(--wt-color);color:#fff}
+.wt-controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;align-items:center}
+.wt-ctrl-btn{padding:9px 18px;border-radius:6px;border:none;cursor:pointer;font-size:13px;font-weight:600;transition:all .15s;display:flex;align-items:center;gap:6px}
+.wt-ctrl-btn:disabled{opacity:.4;cursor:not-allowed}
+.wt-ctrl-btn.start,.wt-ctrl-btn.resume{background:var(--green);color:#fff}
+.wt-ctrl-btn.pause{background:#f59e0b;color:#000}
+.wt-ctrl-btn.leave{background:var(--bg-main);color:var(--accent-color);border:1px solid var(--border-color)}
+.wt-ctrl-btn.leave:hover{background:var(--accent-color);color:#fff;border-color:var(--accent-color)}
+.wt-state-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:12px;font-size:12px;font-weight:600;margin-bottom:12px}
+.wt-state-badge.lobby{background:rgba(245,158,11,.15);color:#f59e0b}
+.wt-state-badge.watching{background:rgba(34,197,94,.15);color:var(--green)}
+.wt-state-badge.paused{background:rgba(229,9,20,.15);color:var(--accent-color)}
+.wt-state-dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.wt-pause-overlay{position:absolute;inset:0;z-index:15;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;backdrop-filter:blur(2px)}
+.wt-pause-overlay .wt-pause-icon{font-size:56px;opacity:.9}
+.wt-pause-overlay .wt-pause-text{font-size:16px;color:var(--text-muted)}
+.wt-pause-overlay .wt-pause-text strong{color:var(--wt-color)}
+.wt-tab-wt.active{color:var(--wt-color)!important;border-bottom-color:var(--wt-color)!important}
+.wt-join-code-input{text-transform:uppercase;letter-spacing:3px;text-align:center;font-size:18px;font-weight:700}
+
+/* ---------- Misc ---------- */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border-color);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--text-muted)}
+.spinner{display:inline-block;width:18px;height:18px;border:2px solid var(--border-color);border-top-color:var(--accent-color);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle}
+@keyframes spin{to{transform:rotate(360deg)}}
+#restore-overlay{position:fixed;inset:0;background:var(--bg-main);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;z-index:9999}
+.toast-container{position:fixed;bottom:24px;right:24px;z-index:2000;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast{padding:12px 20px;border-radius:8px;font-size:14px;background:var(--bg-card);border:1px solid var(--border-color);color:var(--text-main);box-shadow:0 4px 16px rgba(0,0,0,.4);transform:translateX(120%);transition:transform .3s ease;max-width:320px}
+.toast.show{transform:translateX(0)}
+.toast.success{border-left:3px solid var(--green)}
+.toast.error{border-left:3px solid var(--accent-color)}
+.toast.info{border-left:3px solid var(--wt-color)}
+.loading-episodes{text-align:center;padding:30px 16px;color:var(--text-muted);grid-column:1/-1}
+.empty-note{color:var(--text-muted);grid-column:1/-1;padding:20px 0}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* ---------- Tablet & mobile ---------- */
+@media (max-width:999px){
+  /* Preview becomes a bottom sheet (no room for a side column) */
+  .preview-panel{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;flex:none;max-height:86vh;border-radius:16px 16px 0 0;border-bottom:none;z-index:500;transform:translateY(105%);visibility:hidden;transition:transform .28s ease,visibility .28s;padding-bottom:env(safe-area-inset-bottom)}
+  .home-layout.has-preview .preview-panel{transform:none;visibility:visible}
+  .preview-panel-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:499;opacity:0;pointer-events:none;transition:opacity .28s}
+  .preview-panel-backdrop.open{opacity:1;pointer-events:all}
+  .episode-selector{position:static;max-height:60vh}
+}
+@media (max-width:700px){
+  header{grid-template-columns:1fr auto;grid-template-areas:"logo auth" "search search";padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));gap:8px 10px}
+  .nav-actions{gap:6px}
+  .icon-nav-btn{width:36px;height:36px}
+  .header-center{max-width:none}
+  #search-input{font-size:16px;padding:10px 14px}
+  .logo{font-size:21px}
+  .auth-btn{padding:8px 12px;font-size:13px}
+  .user-menu-btn{padding:8px 12px;max-width:140px}
+  .view-container{padding:14px 10px calc(24px + env(safe-area-inset-bottom))}
+  .section-title{font-size:18px}
+  .trending-header-row{gap:8px}
+  .filter-toggle{font-size:13px}
+  .media-card-title{font-size:13px}
+  .media-card-info{padding:8px 10px}
+  .page-btn{padding:10px 14px}
+  .page-indicator{min-width:70px}
+  .watch-details h1{font-size:20px}
+  .watch-details p{font-size:13px}
+  .episode-selector{padding:12px}
+  .episode-item{padding:8px;gap:8px}
+  .ep-title{font-size:12px}
+  .ep-num{font-size:12px;min-width:18px}
+  .wt-panel{padding:12px}
+  .wt-ctrl-btn{padding:10px 12px;font-size:12px}
+  .modal-card{padding:24px 18px}
+  .auth-input,.wt-share-input{font-size:16px}
+  .toast-container{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));align-items:stretch}
+  .toast{max-width:none}
+  .kbd-hint{display:none}
+  .continue-row .media-card{flex-basis:130px}
+  .random-modal-card{width:100%}
+  .random-content{grid-template-columns:110px minmax(0,1fr);min-height:300px}
+  .random-poster{min-height:300px}
+  .random-details{padding:22px 18px}
+  .random-details h2{font-size:21px;margin-top:8px}
+  .random-description{font-size:13px;max-height:116px;overflow:hidden}
+  .random-cast{font-size:12px;max-height:58px;overflow:hidden}
+  .random-actions{flex-wrap:wrap}
+  .random-actions button{flex-basis:calc(50% - 5px)}
+}
+</style>
+</head>
+<body>
+
+<div id="restore-overlay" class="hidden">
+    <div class="spinner" style="width:36px;height:36px;border-width:3px;"></div>
+    <span style="color:var(--text-muted)">Restoring your session...</span>
+</div>
+
+<div class="toast-container" id="toast-container"></div>
+<div class="preview-panel-backdrop" id="preview-backdrop"></div>
+
+<header>
+    <div class="logo" id="logo">CineStream</div>
+    <div class="header-center">
+        <div class="search-container">
+            <input type="text" id="search-input" placeholder="Search Movies & Series...  ( / )" autocomplete="off">
+            <div class="search-dropdown" id="search-dropdown"><div id="search-results-target"></div></div>
+        </div>
+    </div>
+    <div class="nav-actions">
+      <button class="icon-nav-btn" id="fullscreen-btn" title="Fullscreen mode (F11)" aria-label="Fullscreen mode">&#9974;</button>
+      <button class="icon-nav-btn" id="library-btn" title="My Library" aria-label="My Library">&#128218;</button>
+      <button class="icon-nav-btn random-btn" id="random-btn" title="Random movie or series" aria-label="Random movie or series">&#9856;</button>
+      <div class="auth-buttons" id="auth-buttons">
+        <button class="auth-btn" onclick="app.showAuthModal('login')">Login</button>
+        <button class="auth-btn primary" onclick="app.showAuthModal('register')">Register</button>
+      </div>
+      <div class="user-menu hidden" id="user-menu">
+        <button class="user-menu-btn" id="user-menu-btn" onclick="app.toggleUserDropdown()">
+          <span>&#9679;</span> <span id="username-display"></span> <span style="font-size:10px;">&#9662;</span>
+        </button>
+        <div class="user-dropdown" id="user-dropdown">
+          <div class="user-dropdown-item danger" onclick="app.logout()">Logout</div>
+        </div>
+        </div>
+    </div>
+</header>
+
+<div class="modal-overlay" id="auth-modal">
+    <div class="modal-card">
+        <button class="auth-close" onclick="app.hideAuthModal()">&times;</button>
+        <div class="modal-tabs">
+            <div class="modal-tab active" id="tab-login" onclick="app.switchTab('login')">Login</div>
+            <div class="modal-tab" id="tab-register" onclick="app.switchTab('register')">Register</div>
+        </div>
+        <form id="auth-form" onsubmit="app.handleAuthSubmit(event)">
+            <input type="text" class="auth-input" id="auth-username" placeholder="Username" required minlength="3" maxlength="30" autocomplete="username">
+            <input type="password" class="auth-input" id="auth-password" placeholder="Password" required minlength="6" autocomplete="current-password">
+            <button type="submit" class="auth-submit" id="auth-submit-btn">Login</button>
+            <div class="auth-error" id="auth-error"></div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-overlay" id="wt-modal">
+    <div class="modal-card">
+        <button class="auth-close" onclick="app.hideWTModal()">&times;</button>
+        <div class="modal-tabs">
+            <div class="modal-tab active wt-tab-wt" id="wt-tab-create" onclick="app.switchWTTab('create')">Create Room</div>
+            <div class="modal-tab wt-tab-wt" id="wt-tab-join" onclick="app.switchWTTab('join')">Join Room</div>
+        </div>
+        <div id="wt-create-section">
+            <p style="color:var(--text-muted);margin-bottom:16px;font-size:14px;">Create a watch room and share the link with your friends to watch together in sync.</p>
+            <button class="auth-submit" id="wt-create-btn" onclick="app.createWatchRoom()" style="background:var(--wt-color);">Create Room</button>
+            <div class="auth-error" id="wt-create-error"></div>
+        </div>
+        <div id="wt-join-section" class="hidden">
+            <p style="color:var(--text-muted);margin-bottom:16px;font-size:14px;">Enter the 6-character room code your friend shared with you.</p>
+            <input type="text" class="auth-input wt-join-code-input" id="wt-join-code" placeholder="ABC123" maxlength="6" autocomplete="off">
+            <button class="auth-submit" id="wt-join-btn" onclick="app.joinWatchRoomFromModal()" style="background:var(--wt-color);">Join Room</button>
+            <div class="auth-error" id="wt-join-error"></div>
+        </div>
+        <div id="wt-created-section" class="hidden">
+            <p style="color:var(--text-muted);margin-bottom:16px;font-size:14px;">Room created! Share this link with your friends:</p>
+            <div class="wt-share-row">
+                <input type="text" class="wt-share-input" id="wt-share-link" readonly>
+                <button class="wt-copy-btn" onclick="app.copyWTLink()">Copy</button>
+            </div>
+            <p style="color:var(--text-muted);font-size:13px;margin-bottom:16px;">Room Code: <strong id="wt-created-code" style="color:var(--wt-color);letter-spacing:2px;"></strong></p>
+            <button class="auth-submit" onclick="app.hideWTModal()" style="background:var(--wt-color);">Done</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="random-modal">
+  <div class="modal-card random-modal-card">
+    <button class="auth-close" id="random-close" aria-label="Close random picker">&times;</button>
+    <div id="random-content"></div>
+  </div>
+</div>
+
+<main class="view-container">
+    <div id="trending-view">
+        <div class="home-layout" id="home-layout">
+            <div class="home-main">
+                <div id="continue-watching-section" class="hidden">
+                    <h2 class="section-title">Continue Watching</h2>
+                    <div class="continue-row" id="continue-grid"></div>
+                </div>
+                <div class="trending-header-row" id="home-header-row">
+                    <h2 class="section-title" id="home-section-title">Trending Movies &amp; Series Right Now</h2>
+                  <div class="filter-controls" id="home-filter-controls">
+                    <select class="filter-select" id="media-type-filter" aria-label="Filter by type">
+                      <option value="all">Movies &amp; Series</option>
+                      <option value="movie">Movies</option>
+                      <option value="tv">Series</option>
+                    </select>
+                    <select class="filter-select" id="genre-filter" aria-label="Filter by genre">
+                      <option value="all">All genres</option>
+                      <option value="28">Action</option><option value="12">Adventure</option><option value="16">Animation</option>
+                      <option value="35">Comedy</option><option value="80">Crime</option><option value="99">Documentary</option>
+                      <option value="18">Drama</option><option value="14">Fantasy</option><option value="27">Horror</option>
+                      <option value="10749">Romance</option><option value="878">Science Fiction</option><option value="53">Thriller</option>
+                    </select>
+                    <label class="filter-toggle">
+                      <input type="checkbox" id="show-watched-toggle" checked>
+                      <span class="toggle-switch"></span>
+                      Show Watched
+                    </label>
+                  </div>
+                </div>
+                <div class="pagination" id="pagination-top"></div>
+                <div class="media-grid" id="trending-grid"></div>
+                <div class="pagination" id="pagination-bottom"></div>
+            </div>
+            <aside class="preview-panel" id="preview-panel" aria-label="Details">
+                <div class="preview-scroll" id="preview-panel-content"></div>
+            </aside>
+        </div>
+    </div>
+
+    <div id="watch-view" class="hidden">
+        <button class="back-btn" onclick="app.loadTrending(app.trendingPage)">&#8592; Back</button>
+        <div class="watch-layout">
+            <div class="player-section">
+                <div class="player-container">
+                    <iframe id="video-iframe" src="" allowfullscreen allow="autoplay; fullscreen; picture-in-picture; encrypted-media" frameborder="0"></iframe>
+                    <div class="progress-bar-container" id="progress-bar-container"><div class="progress-bar-fill" id="progress-bar-fill"></div></div>
+                    <div id="wt-pause-overlay" class="wt-pause-overlay hidden">
+                        <div class="wt-pause-icon">&#9208;</div>
+                        <div class="wt-pause-text">Paused by <strong id="wt-pause-host-name"></strong></div>
+                    </div>
+                    <div id="player-stuck-banner" class="player-stuck-banner">
+                        <span>Player not loading?</span>
+                        <button class="player-stuck-reload-btn" onclick="app.reloadPlayer()">Reload</button>
+                        <button class="player-stuck-reload-btn alt" onclick="app.tryNextServer()">Try another server</button>
+                    </div>
+                </div>
+                <div class="server-selector" id="server-selector"></div>
+                <div class="watch-nav" id="watch-nav"></div>
+                <div class="watch-details">
+                    <h1 id="watch-title"></h1>
+                    <div class="meta" id="watch-meta"></div>
+                    <p id="watch-overview"></p>
+                    <div class="watch-actions-row">
+                        <div id="watched-indicator"></div>
+                        <div id="library-indicator"></div>
+                    </div>
+                    <div id="auto-mark-status"></div>
+                    <div class="kbd-hint" id="kbd-hint"></div>
+                    <div id="wt-button-area"></div>
+                    <div id="wt-panel-area"></div>
+                </div>
+            </div>
+            <div class="episode-selector" id="episode-selector"></div>
+        </div>
+    </div>
+</main>
+
+<script src="config.js"></script>
+<script>
+var STORAGE_KEY = 'cinestream_state';
+var HD_KEY = 'cinestream_hd_v1';
+var DOT = ' \u00B7 ';
+var PAGE_SIZE = 25;                 // 5 x 5 grid
+var TRENDING_MAX_TMDB_PAGES = 25;
+var WATCHED_AT = 0.8;               // mark as watched at 80%
+var CONTINUE_MIN_SECONDS = 60;      // show in "Continue Watching" after 1 minute of playback
+
+// ============================================================
+// === VIDEO SERVERS ===
+// Add a server = add one object. Fields:
+//   id, name           - stable key + button label
+//   buildUrl(...)      - returns the iframe src
+//   resumeParam        - (optional) query param the player uses to start at N seconds
+//   hdCheck(type, id)  - (optional) returns true / Promise<true> when this
+//                        server is known to have an HD source for the title
+// Progress tracking needs no per-server config: any player that posts its
+// playback state to the parent window is picked up automatically, and
+// players that do not are tracked with an estimate (see _estimateTick).
+// ============================================================
+var VIDEO_SERVERS = [
+    {
+        id: 'vidlink', name: 'Server 1', resumeParam: 'startAt',
+        buildUrl: function(type, tmdbId, season, episode) {
+            var base = type === 'tv'
+                ? 'https://vidlink.pro/tv/' + tmdbId + '/' + season + '/' + episode
+                : 'https://vidlink.pro/movie/' + tmdbId;
+            return base + '?icons=vid&nextbutton=true&poster=true&player=jw&title=true&autoplay=false';
+        }
+    },
+    {
+        id: 'vidsrc', name: 'Server 2',
+        buildUrl: function(type, tmdbId, season, episode) {
+            return type === 'tv'
+                ? 'https://vidsrc.to/embed/tv/' + tmdbId + '/' + season + '/' + episode
+                : 'https://vidsrc.to/embed/movie/' + tmdbId;
+        }
+    }
+];
+
+// ---------- small helpers ----------
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function numOf(v) { if (typeof v === 'string' && v.trim() !== '' && isFinite(v)) v = parseFloat(v); return (typeof v === 'number' && isFinite(v)) ? v : null; }
+function pickNum(o, keys) { for (var i = 0; i < keys.length; i++) { var n = numOf(o[keys[i]]); if (n != null) return n; } return null; }
+function pickInt(o, keys) { var n = pickNum(o, keys); return n == null ? null : Math.floor(n); }
+function fmtTime(sec) { sec = Math.max(0, Math.floor(sec || 0)); var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s; }
+function mediaKey(m) { return m.media_type + ':' + m.id; }
+
+var CUR_KEYS = ['currentTime', 'current_time', 'curTime', 'position', 'played', 'playedSeconds', 'watched', 'seekTime', 'playbackPosition', 'time', 'current'];
+var DUR_KEYS = ['duration', 'totalTime', 'total_time', 'videoDuration', 'durationSeconds', 'total', 'dur', 'length'];
+var PCT_KEYS = ['percent', 'percentage', 'fraction', 'ratio', 'pct', 'progressPercent'];
+var SEASON_KEYS = ['season', 'seasonNumber', 'season_number'];
+var EPISODE_KEYS = ['episode', 'episodeNumber', 'episode_number'];
+var ID_KEYS = ['tmdbId', 'tmdb_id', 'video_id', 'videoId'];
+
+// Reads {cur, dur, pct} from one object; understands flat, nested "progress" objects and percentage-only payloads.
+function readPlayback(o) {
+    var cur = pickNum(o, CUR_KEYS), dur = pickNum(o, DUR_KEYS), pct = pickNum(o, PCT_KEYS), pr = o.progress;
+    if (pr && typeof pr === 'object' && !Array.isArray(pr)) {
+        var c2 = pickNum(pr, CUR_KEYS), d2 = pickNum(pr, DUR_KEYS);
+        if (c2 != null) cur = c2;
+        if (d2 != null) dur = d2;
+    } else if (numOf(pr) != null && pct == null && cur == null) { pct = numOf(pr); }
+    if (cur != null && dur != null && dur > 0) {
+        if (cur > dur * 1.05) return null;
+        return { cur: cur, dur: dur, pct: Math.min(cur / dur, 1) };
+    }
+    if (pct != null && pct >= 0) return { cur: null, dur: dur != null && dur > 0 ? dur : null, pct: Math.min(pct > 1 ? pct / 100 : pct, 1) };
+    return null;
+}
+
+function CineStreamApp() {
+    this.apiKey = "277d0d262ebf10f35320730ec099f1ab";
+    this.activeMedia = null;
+    this.activeSeason = 1;       // season/episode that is PLAYING
+    this.activeEpisode = 1;
+    this.viewSeason = 1;         // season currently BROWSED in the episode list
+    this.user = null;
+    this.authTab = 'login';
+    this.watchedEpisodes = {};
+    this.movieWatched = false;
+    this.activeServerId = localStorage.getItem('cinestream_server') || VIDEO_SERVERS[0].id;
+    this.showWatched = localStorage.getItem('cinestream_show_watched') !== 'false';
+    this.mediaTypeFilter = localStorage.getItem('cinestream_media_type') || 'all';
+    this.genreFilter = localStorage.getItem('cinestream_genre') || 'all';
+    this.estimateEnabled = localStorage.getItem('cinestream_estimate') !== 'false';
+
+    // home
+    this.currentView = 'home';   // 'home' | 'library'
+    this.trendingFlat = [];
+    this.trendingNextPage = 1;
+    this.trendingTotalPages = null;
+    this.trendingLoading = null;
+    this.trendingPage = 1;
+    this.previewSelection = null;
+    this.previewToken = 0;
+    this.watchedAllData = null;
+    this.watchedSet = {};
+    this.hdCache = this._loadHDCache();
+    this._hdInflight = {};
+    this.continueItems = [];
+    this._pendingContinue = null;
+    this.libraryItems = [];
+    this.librarySet = {};
+    this.libraryLoaded = false;
+
+    // watch
+    this.episodeRuntimes = {};
+    this.episodeTitles = {};
+    this.currentSeriesDetails = null;
+    this.movieRuntime = 0;
+    this._resumeAt = 0;
+    this._lastIframeArgs = null;
+    this.track = null;
+    this._estTimer = null;
+    this._stuckTimer = null;
+    this._stuckHideTimer = null;
+
+    // watch together
+    this.wtRoomCode = null; this.wtIsHost = false; this.wtRoomData = null;
+    this.wtPollTimer = null; this.wtHeartbeatTimer = null;
+    this.wtLastState = null; this.wtLastSeason = null; this.wtLastEpisode = null; this.wtPendingJoin = null;
+
+    this.initElements();
+    this.initListeners();
+    this.init();
+}
+var P = CineStreamApp.prototype;
+
+P.initElements = function() {
+    var $ = function(id) { return document.getElementById(id); };
+    this.trendingView = $('trending-view'); this.watchView = $('watch-view');
+    this.homeLayout = $('home-layout'); this.trendingGrid = $('trending-grid');
+    this.homeSectionTitle = $('home-section-title'); this.homeFilterControls = $('home-filter-controls');
+    this.paginationTop = $('pagination-top'); this.paginationBottom = $('pagination-bottom');
+    this.showWatchedToggle = $('show-watched-toggle');
+    this.mediaTypeFilterSelect = $('media-type-filter'); this.genreFilterSelect = $('genre-filter');
+    this.continueSection = $('continue-watching-section'); this.continueGrid = $('continue-grid');
+    this.searchInput = $('search-input'); this.searchDropdown = $('search-dropdown'); this.searchResults = $('search-results-target');
+    this.videoIframe = $('video-iframe');
+    this.watchTitle = $('watch-title'); this.watchMeta = $('watch-meta'); this.watchOverview = $('watch-overview');
+    this.episodeSelector = $('episode-selector'); this.watchedIndicator = $('watched-indicator'); this.libraryIndicator = $('library-indicator');
+    this.autoMarkStatus = $('auto-mark-status');
+    this.progressBarContainer = $('progress-bar-container'); this.progressBarFill = $('progress-bar-fill');
+    this.restoreOverlay = $('restore-overlay');
+    this.authButtons = $('auth-buttons'); this.userMenu = $('user-menu'); this.usernameDisplay = $('username-display'); this.userDropdown = $('user-dropdown');
+    this.randomButton = $('random-btn'); this.randomModal = $('random-modal'); this.randomContent = $('random-content');
+    this.libraryButton = $('library-btn');
+    this.authModal = $('auth-modal'); this.authUsername = $('auth-username'); this.authPassword = $('auth-password');
+    this.authSubmitBtn = $('auth-submit-btn'); this.authError = $('auth-error');
+    this.toastContainer = $('toast-container');
+    this.previewPanel = $('preview-panel'); this.previewBackdrop = $('preview-backdrop'); this.previewPanelContent = $('preview-panel-content');
+    this.wtModal = $('wt-modal'); this.wtButtonArea = $('wt-button-area'); this.wtPanelArea = $('wt-panel-area');
+    this.wtPauseOverlay = $('wt-pause-overlay'); this.wtPauseHostName = $('wt-pause-host-name');
+    this.playerStuckBanner = $('player-stuck-banner');
+    this.serverSelector = $('server-selector'); this.watchNav = $('watch-nav'); this.kbdHint = $('kbd-hint');
+};
+
+P.initListeners = function() {
+    var self = this, debounce;
+    this.searchInput.addEventListener('input', function(e) {
+        clearTimeout(debounce);
+        debounce = setTimeout(function() {
+            var q = e.target.value.trim();
+            if (q.length >= 3) self.executeSearch(q); else self.searchDropdown.style.display = 'none';
+        }, 400);
+    });
+    document.addEventListener('click', function(e) {
+        if (!e.target.closest('.search-container')) self.searchDropdown.style.display = 'none';
+        if (!e.target.closest('.user-menu')) self.userDropdown.classList.remove('open');
+    });
+    this.authModal.addEventListener('click', function(e) { if (e.target === self.authModal) self.hideAuthModal(); });
+    this.wtModal.addEventListener('click', function(e) { if (e.target === self.wtModal) self.hideWTModal(); });
+    this.randomModal.addEventListener('click', function(e) { if (e.target === self.randomModal) self.hideRandomModal(); });
+    document.getElementById('random-close').addEventListener('click', function() { self.hideRandomModal(); });
+    this.randomButton.addEventListener('click', function() { self.showRandomModal(); });
+    this.libraryButton.addEventListener('click', function() { self.openLibraryView(); });
+    document.getElementById('logo').addEventListener('click', function() { self.loadTrending(1); });
+
+    this.showWatchedToggle.checked = this.showWatched;
+    this.showWatchedToggle.addEventListener('change', function(e) {
+        self.showWatched = e.target.checked;
+        localStorage.setItem('cinestream_show_watched', self.showWatched ? 'true' : 'false');
+        self._refreshCurrentView();
+    });
+      this.mediaTypeFilterSelect.value = this.mediaTypeFilter;
+      this.genreFilterSelect.value = this.genreFilter;
+      function applyContentFilter() {
+        self.mediaTypeFilter = self.mediaTypeFilterSelect.value;
+        self.genreFilter = self.genreFilterSelect.value;
+        localStorage.setItem('cinestream_media_type', self.mediaTypeFilter);
+        localStorage.setItem('cinestream_genre', self.genreFilter);
+        self.trendingPage = 1;
+        self._refreshCurrentView();
+      }
+      this.mediaTypeFilterSelect.addEventListener('change', applyContentFilter);
+      this.genreFilterSelect.addEventListener('change', applyContentFilter);
+
+    // Home / library grid: one click = preview, second click on the same card = open
+    function cardClick(e) {
+        var card = e.target.closest('.media-card'); if (!card) return;
+        self.onTrendingClick(parseInt(card.dataset.id, 10), card.dataset.type);
+    }
+    this.trendingGrid.addEventListener('click', cardClick);
+    this.trendingGrid.addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cardClick(e); } });
+
+    this.continueGrid.addEventListener('click', function(e) {
+        var card = e.target.closest('.media-card'); if (!card) return;
+        var id = parseInt(card.dataset.id, 10), type = card.dataset.type;
+        if (e.target.closest('[data-remove]')) { self.removeContinueItem(id, type); return; }
+        self.onContinueClick(id, type);
+    });
+    this.previewPanel.addEventListener('click', function(e) {
+        if (e.target.closest('[data-action="open"]')) self.openFromPreview();
+        else if (e.target.closest('[data-action="toggle-lib"]')) self.toggleLibraryFromPreview();
+    });
+    this.previewBackdrop.addEventListener('click', function() { self.closePreviewPanel(); });
+    function pageClick(e) { var b = e.target.closest('[data-page]'); if (b && !b.disabled) self.loadTrending(parseInt(b.dataset.page, 10)); }
+    this.paginationTop.addEventListener('click', pageClick);
+    this.paginationBottom.addEventListener('click', pageClick);
+
+    this.autoMarkStatus.addEventListener('click', function(e) {
+        var b = e.target.closest('[data-action]'); if (!b) return;
+        if (b.dataset.action === 'est-start') self._activateEstimate();
+        else if (b.dataset.action === 'est-toggle') self.toggleEstimate();
+    });
+    this.watchNav.addEventListener('click', function(e) {
+        var b = e.target.closest('[data-nav]'); if (b && !b.disabled) self.playAdjacent(b.dataset.nav === 'next' ? 1 : -1);
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'F11') { e.preventDefault(); self.toggleFullscreenMode(); return; }
+        if (e.key === 'Escape') {
+            if (self._fsOn && !document.querySelector('.modal-overlay.open')) self.toggleFullscreenMode(false);
+            self.hideAuthModal(); self.hideWTModal(); self.hideRandomModal(); return;
+        }
+        var tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === '/') { e.preventDefault(); self.searchInput.focus(); return; }
+        if (e.key === 'f' || e.key === 'F') { self.toggleFullscreenMode(); return; }
+        if (self.activeMedia && self.activeMedia.media_type === 'tv') {
+            if (e.key === 'n' || e.key === 'N') self.playAdjacent(1);
+            else if (e.key === 'p' || e.key === 'P') self.playAdjacent(-1);
+        }
+    });
+
+    // ---- player signals ----
+    window.addEventListener('message', function(ev) { self._onWindowMessage(ev); });
+    this.videoIframe.addEventListener('load', function() { self._requestPlayerProgress(); });
+    window.addEventListener('blur', function() {
+        // Focus moving into the (cross-origin) player iframe = the user is interacting with it
+        setTimeout(function() {
+            if (document.activeElement === self.videoIframe && self.track && self.track.mode !== 'message') self._activateEstimate(true);
+        }, 0);
+    });
+    window.addEventListener('pagehide', function() { self._flushContinue(true); });
+    document.addEventListener('visibilitychange', function() { if (document.hidden) self._flushContinue(false); });
+};
+
+/* ---------------- Fullscreen ---------------- */
+P.initFullscreen = function() {
+    var self = this;
+    this._fsOn = false; this._fsNative = false;
+    var btn = document.getElementById('fullscreen-btn');
+    if (btn) btn.addEventListener('click', function() { self.toggleFullscreenMode(); });
+    document.addEventListener('fullscreenchange', function() {
+        // left browser fullscreen with Esc -> sync state
+        if (!document.fullscreenElement && self._fsNative === 'browser' && self._fsOn) self.toggleFullscreenMode(false);
+    });
+};
+P.toggleFullscreenMode = function(force) {
+    var on = typeof force === 'boolean' ? force : !this._fsOn;
+    this._fsOn = on;
+    var btn = document.getElementById('fullscreen-btn');
+    if (btn) btn.classList.toggle('active', on);
+    this._setNativeFullscreen(on);
+};
+P._setNativeFullscreen = function(on) {
+    var self = this, t = window.__TAURI__;
+    function browserFallback() {
+        try {
+            if (on && document.documentElement.requestFullscreen) { self._fsNative = 'browser'; document.documentElement.requestFullscreen().catch(function() {}); }
+            else if (!on && document.fullscreenElement && document.exitFullscreen) { document.exitFullscreen().catch(function() {}); self._fsNative = false; }
+        } catch (e) {}
+    }
+    try {
+        if (t && t.window && t.window.getCurrentWindow) {
+            this._fsNative = 'tauri';
+            t.window.getCurrentWindow().setFullscreen(on).catch(browserFallback);
+            return;
+        }
+    } catch (e) {}
+    browserFallback();
+};
+
+P.init = function() {
+    this.initFullscreen();
+    var self = this;
+    var wtParam = new URLSearchParams(window.location.search).get('watchtogether');
+    if (wtParam) {
+        this.wtPendingJoin = wtParam.toUpperCase().replace(/[^A-Z0-9]/g, '').substring(0, 6);
+        window.history.replaceState({}, '', window.location.pathname);
+    }
+    this.checkAuth().then(function() { return self.restoreState(); }).then(function() {
+        self.loadLibrary().then(function() { self.updateLibraryIndicator(); });
+        if (self.wtPendingJoin && self.user) { self.handleWTJoinFromURL(self.wtPendingJoin); self.wtPendingJoin = null; }
+        else if (self.wtPendingJoin && !self.user) {
+            self.toast('Please login to join the watch room', 'info');
+            self.loadTrending(1);
+            self.showAuthModal('login');
+        }
+        else if (self.activeMedia) self.openMedia(self.activeMedia, self.activeSeason, self.activeEpisode, true, true);
+        else self.loadTrending(1);
+    });
+    if (window.__TAURI__ && window.__TAURI__.core) {
+        setTimeout(function() { self.checkForUpdates(); }, 5000);
+    }
+};
+
+P.checkForUpdates = function() {
+    var tauri = window.__TAURI__;
+    if (!tauri || !tauri.core || !tauri.core.invoke) return;
+
+    tauri.core.invoke('check_for_updates').then(function(version) {
+        if (!version) return;
+        if (!window.confirm('CineStream ' + version + ' is available. Install it now?')) return;
+        P.toast('Installing update...', 'info');
+        return tauri.core.invoke('install_update');
+    }).catch(function(error) {
+        console.error('CineStream updater failed:', error);
+        P.toast('Could not check for or install updates.', 'error');
+    });
+};
+
+P.toast = function(msg, type) {
+    var el = document.createElement('div');
+    el.className = 'toast ' + (type || '');
+    el.textContent = msg;
+    this.toastContainer.appendChild(el);
+    requestAnimationFrame(function() { el.classList.add('show'); });
+    setTimeout(function() { el.classList.remove('show'); setTimeout(function() { el.remove(); }, 300); }, 2600);
+};
+
+// ---- Backend config -------------------------------------------------------
+// URL of the deployed Rust worker (see README). No trailing slash.
+var API_BASE = window.CINESTREAM_CONFIG.apiBase;
+// URL of your existing website (the old 'cinestream' worker). Used in Watch Together invite links.
+var SHARE_BASE = window.CINESTREAM_CONFIG.shareBase;
+var TOKEN_KEY = 'cinestream_token';
+function getToken() { try { return localStorage.getItem(TOKEN_KEY); } catch (e) { return null; } }
+function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+
+P.api = function(url, opts) {
+    var self = this, headers = { 'Content-Type': 'application/json' }, tok = getToken();
+    if (tok) headers['Authorization'] = 'Bearer ' + tok;
+    return fetch(API_BASE + url, Object.assign({ headers: headers }, opts || {}))
+        .then(function(r) { return r.json().then(function(d) { return { status: r.status, data: d }; }); })
+        .then(function(res) {
+            if (res.data && res.data.token) setToken(res.data.token);
+            if (res.status === 401) { setToken(null); if (self.user) { self.user = null; self.updateAuthUI(); } }
+            return res.data;
+        })
+        .catch(function() { return null; });
+};
+
+P.tmdb = function(url) {
+    return fetch('https://api.themoviedb.org/3' + url + '&api_key=' + this.apiKey).then(function(r) { return r.json(); }).catch(function() { return null; });
+};
+
+/* ---------------- Auth ---------------- */
+P.checkAuth = function() {
+    var self = this;
+    return this.api('/api/me').then(function(d) { self.user = (d && d.success) ? d.user : null; self.updateAuthUI(); });
+};
+P.updateAuthUI = function() {
+    if (this.user) { this.authButtons.classList.add('hidden'); this.userMenu.classList.remove('hidden'); this.usernameDisplay.textContent = this.user.username; }
+    else { this.authButtons.classList.remove('hidden'); this.userMenu.classList.add('hidden'); }
+};
+P.showAuthModal = function(tab) {
+    this.authTab = tab || 'login'; this.switchTab(this.authTab);
+    this.authError.textContent = ''; this.authUsername.value = ''; this.authPassword.value = '';
+    this.authModal.classList.add('open');
+    setTimeout(function() { document.getElementById('auth-username').focus(); }, 100);
+};
+P.hideAuthModal = function() { this.authModal.classList.remove('open'); };
+P.switchTab = function(tab) {
+    this.authTab = tab;
+    document.getElementById('tab-login').classList.toggle('active', tab === 'login');
+    document.getElementById('tab-register').classList.toggle('active', tab === 'register');
+    this.authSubmitBtn.textContent = tab === 'login' ? 'Login' : 'Create Account';
+    this.authPassword.setAttribute('autocomplete', tab === 'login' ? 'current-password' : 'new-password');
+    this.authError.textContent = '';
+};
+P.handleAuthSubmit = function(e) {
+    e.preventDefault();
+    var self = this, username = this.authUsername.value.trim(), password = this.authPassword.value;
+    this.authSubmitBtn.disabled = true; this.authError.textContent = '';
+    this.api(this.authTab === 'login' ? '/api/login' : '/api/register', { method: 'POST', body: JSON.stringify({ username: username, password: password }) }).then(function(d) {
+        self.authSubmitBtn.disabled = false;
+        if (d && d.success) {
+            self.user = d.user; self.updateAuthUI(); self.hideAuthModal();
+            self.toast(self.authTab === 'login' ? 'Welcome back!' : 'Account created!', 'success');
+            if (self.wtPendingJoin) { self.handleWTJoinFromURL(self.wtPendingJoin); self.wtPendingJoin = null; }
+            else if (self.activeMedia) { self.openMedia(self.activeMedia, self.activeSeason, self.activeEpisode, true, true); }
+            else { self.loadWatchedAllData(); self.loadContinueWatching(); self.loadLibrary(); }
+        } else { self.authError.textContent = (d && d.error) || 'Something went wrong.'; }
+    });
+};
+P.toggleUserDropdown = function() { this.userDropdown.classList.toggle('open'); };
+P.logout = function() {
+    var self = this;
+    this.userDropdown.classList.remove('open');
+    this.stopProgressTracking();
+    this.leaveWTRoom(true);
+    this.api('/api/logout', { method: 'POST' }).then(function() {
+        setToken(null);
+        self.user = null; self.watchedEpisodes = {}; self.movieWatched = false;
+        self.watchedAllData = null; self.watchedSet = {};
+        self.continueItems = []; self.continueSection.classList.add('hidden');
+        self.libraryItems = []; self.librarySet = {}; self.libraryLoaded = false;
+        self.updateAuthUI(); self.updateEpisodeWatchedUI(); self.updateMovieWatchedUI(); self.updateAutoMarkStatusUI(null); self.updateLibraryIndicator();
+        if (self.currentView === 'library') self.loadTrending(1);
+        else if (!self.activeMedia) { self.renderTrending(); }
+        self.toast('Logged out.', 'success');
+    });
+};
+
+/* ---------------- State persistence ---------------- */
+P.saveState = function() {
+    if (!this.activeMedia) { localStorage.removeItem(STORAGE_KEY); return; }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        mediaId: this.activeMedia.id, mediaType: this.activeMedia.media_type,
+        mediaTitle: this.activeMedia.title || this.activeMedia.name, mediaPoster: this.activeMedia.poster_path,
+        season: this.activeSeason, episode: this.activeEpisode
+    }));
+};
+P.restoreState = function() {
+    try {
+        var s = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (s && s.mediaId && s.mediaType) {
+            this.activeMedia = { id: s.mediaId, media_type: s.mediaType, title: s.mediaTitle, name: s.mediaTitle, poster_path: s.mediaPoster };
+            this.activeSeason = s.season || 1; this.activeEpisode = s.episode || 1;
+        }
+    } catch (e) {}
+    return Promise.resolve();
+};
+
+/* ---------------- Continue Watching ---------------- */
+P.loadContinueWatching = function() {
+    var self = this;
+    if (!this.user) { this.continueItems = []; this.continueSection.classList.add('hidden'); return Promise.resolve(); }
+    // wait for any in-flight save (e.g. the one fired when leaving the player) so the row is up to date
+    return Promise.resolve(this._pendingContinue).then(function() { return self.api('/api/continue'); }).then(function(d) {
+        if (d && d.success) { self.continueItems = d.items || []; self.renderContinueWatching(); }
+    });
+};
+P.renderContinueWatching = function() {
+    if (this.currentView !== 'home' || !this.continueItems.length) { this.continueSection.classList.add('hidden'); this.continueGrid.innerHTML = ''; return; }
+    this.continueSection.classList.remove('hidden');
+    var html = '';
+    this.continueItems.forEach(function(it) {
+        var title = it.title || 'Untitled', pos = it.progressSeconds || 0, meta;
+        if (it.mediaType === 'tv') meta = pos > 0 ? 'S' + it.season + ' E' + it.episode + DOT + fmtTime(pos) : 'Up next' + DOT + 'S' + it.season + ' E' + it.episode;
+        else meta = pos > 0 ? fmtTime(pos) + ' in' : 'Movie';
+        var pct = it.durationSeconds > 0 ? Math.min(100, Math.round(pos / it.durationSeconds * 100)) : 0;
+        html += '<div class="media-card" data-id="' + it.tmdbId + '" data-type="' + it.mediaType + '" tabindex="0" role="button">' +
+            '<div class="card-poster">' + (it.posterPath ? '<img src="https://image.tmdb.org/t/p/w342' + it.posterPath + '" alt="" loading="lazy">' : '') +
+            (pct > 0 ? '<div class="continue-progress-track"><div class="continue-progress-fill" style="width:' + pct + '%"></div></div>' : '') + '</div>' +
+            '<div class="media-card-info"><div class="continue-card-meta-row"><div class="media-card-title">' + esc(title) + '</div>' +
+            '<button class="continue-remove-btn" data-remove="1" title="Remove from Continue Watching" aria-label="Remove">&times;</button></div>' +
+            '<div class="media-card-meta">' + esc(meta) + '</div></div></div>';
+    });
+    this.continueGrid.innerHTML = html;
+};
+P.onContinueClick = function(id, type) {
+    var item = this.continueItems.find(function(i) { return i.tmdbId === id && i.mediaType === type; });
+    if (!item) return;
+    this.openMedia({ id: item.tmdbId, media_type: item.mediaType, title: item.title, name: item.title, poster_path: item.posterPath }, item.season, item.episode, false, true);
+};
+P.removeContinueItem = function(id, type) {
+    var self = this;
+    this.continueItems = this.continueItems.filter(function(i) { return !(i.tmdbId === id && i.mediaType === type); });
+    this.renderContinueWatching();
+    return this.api('/api/continue/' + type + '/' + id, { method: 'DELETE' });
+};
+P._upsertContinueLocal = function(p) {
+    this.continueItems = this.continueItems.filter(function(i) { return !(i.tmdbId === p.tmdbId && i.mediaType === p.mediaType); });
+    this.continueItems.unshift({ tmdbId: p.tmdbId, mediaType: p.mediaType, title: p.title, posterPath: p.posterPath, season: p.season, episode: p.episode, progressSeconds: p.progressSeconds, durationSeconds: p.durationSeconds, updatedAt: Math.floor(Date.now() / 1000) });
+};
+P.updateContinueWatching = function(season, episode, progress, duration, keepalive) {
+    if (!this.user || !this.activeMedia) return Promise.resolve();
+    var m = this.activeMedia;
+    var payload = { mediaType: m.media_type, tmdbId: m.id, title: m.title || m.name, posterPath: m.poster_path || null,
+        season: season != null ? season : null, episode: episode != null ? episode : null,
+        progressSeconds: Math.floor(progress || 0), durationSeconds: Math.floor(duration || 0) };
+    this._upsertContinueLocal(payload);
+    var p = this.api('/api/continue', { method: 'POST', body: JSON.stringify(payload), keepalive: !!keepalive });
+    this._pendingContinue = p;
+    return p;
+};
+
+/* ---------------- Library ---------------- */
+P.libraryKey = function(type, id) { return type + ':' + id; };
+P.isInLibrary = function(type, id) { return !!this.librarySet[this.libraryKey(type, id)]; };
+P.loadLibrary = function() {
+    var self = this;
+    if (!this.user) { this.libraryItems = []; this.librarySet = {}; this.libraryLoaded = true; return Promise.resolve(); }
+    return this.api('/api/library').then(function(d) {
+        if (d && d.success) {
+            self.libraryItems = d.items || [];
+            self.librarySet = {};
+            self.libraryItems.forEach(function(it) { self.librarySet[self.libraryKey(it.mediaType, it.tmdbId)] = true; });
+        }
+        self.libraryLoaded = true;
+    });
+};
+P.addToLibrary = function(mediaType, tmdbId, title, posterPath) {
+    if (!this.user) { this.showAuthModal('login'); return Promise.resolve(null); }
+    var self = this, key = this.libraryKey(mediaType, tmdbId);
+    this.librarySet[key] = true;
+    this.libraryItems.unshift({ tmdbId: tmdbId, mediaType: mediaType, title: title, posterPath: posterPath, addedAt: Math.floor(Date.now() / 1000) });
+  this.refreshLibraryUI(mediaType, tmdbId);
+    return this.api('/api/library', { method: 'POST', body: JSON.stringify({ mediaType: mediaType, tmdbId: tmdbId, title: title, posterPath: posterPath || null }) }).then(function(d) {
+        if (!d || !d.success) {
+            delete self.librarySet[key];
+            self.libraryItems = self.libraryItems.filter(function(i) { return !(i.tmdbId === tmdbId && i.mediaType === mediaType); });
+      self.refreshLibraryUI(mediaType, tmdbId);
+            self.toast('Could not add to library \u2014 please try again.', 'error');
+        } else self.toast('Added to library', 'success');
+        return d;
+    });
+};
+P.removeFromLibrary = function(mediaType, tmdbId) {
+    var self = this, key = this.libraryKey(mediaType, tmdbId);
+    delete this.librarySet[key];
+    this.libraryItems = this.libraryItems.filter(function(i) { return !(i.tmdbId === tmdbId && i.mediaType === mediaType); });
+  this.refreshLibraryUI(mediaType, tmdbId);
+    return this.api('/api/library/' + mediaType + '/' + tmdbId, { method: 'DELETE' }).then(function(d) {
+        self.toast('Removed from library', 'success');
+        return d;
+    });
+};
+P.refreshLibraryUI = function(mediaType, tmdbId) {
+  var inLib = this.isInLibrary(mediaType, tmdbId);
+  if (this.activeMedia && this.activeMedia.media_type === mediaType && this.activeMedia.id === tmdbId) this.updateLibraryIndicator();
+  var card = this.trendingGrid.querySelector('.media-card[data-id="' + tmdbId + '"][data-type="' + mediaType + '"] .card-poster');
+  if (card) {
+    var badge = card.querySelector('.card-badge.lib');
+    if (inLib && !badge) card.insertAdjacentHTML('beforeend', '<div class="card-badge lib" title="In your library">&#128218;</div>');
+    else if (!inLib && badge) badge.remove();
+  }
+  if (this.previewSelection && this.previewSelection.id === tmdbId && this.previewSelection.type === mediaType) {
+    var button = this.previewPanelContent.querySelector('[data-action="toggle-lib"]');
+    if (button) {
+      button.classList.toggle('in-library', inLib);
+      button.innerHTML = inLib ? '&#10003; In Library' : '+ Library';
+    }
+  }
+  if (this.currentView === 'library') this.renderTrending();
+};
+P.toggleLibraryItem = function(mediaType, tmdbId, title, posterPath) {
+    var self = this;
+    if (!this.user) { this.showAuthModal('login'); return; }
+  if (this.isInLibrary(mediaType, tmdbId)) this.removeFromLibrary(mediaType, tmdbId).then(function() { self._highlightPreviewCard(); });
+  else this.addToLibrary(mediaType, tmdbId, title, posterPath).then(function() { self._highlightPreviewCard(); });
+};
+P.toggleLibraryFromPreview = function() {
+    if (!this.previewSelection) return;
+    var sel = this.previewSelection, item = this._findTrending(sel.id, sel.type);
+    if (!item) return;
+    this.toggleLibraryItem(item.media_type, item.id, item.title || item.name, item.poster_path);
+};
+P.updateLibraryIndicator = function() {
+    if (!this.activeMedia) { this.libraryIndicator.innerHTML = ''; return; }
+    var self = this, m = this.activeMedia, inLib = this.user && this.isInLibrary(m.media_type, m.id);
+    this.libraryIndicator.innerHTML = this.user
+        ? '<div class="library-badge ' + (inLib ? 'in-library' : 'not-in-library') + '" id="library-toggle-badge">' + (inLib ? '&#10003; In Library' : '+ Add to Library') + '</div>'
+        : '<div class="library-badge not-in-library" id="library-toggle-badge">+ Add to Library</div>';
+    var badge = document.getElementById('library-toggle-badge');
+    if (badge) badge.addEventListener('click', function() { self.toggleLibraryItem(m.media_type, m.id, m.title || m.name, m.poster_path); });
+};
+P.openLibraryView = function() {
+    if (!this.user) { this.showAuthModal('login'); return; }
+    this.currentView = 'library';
+    this._leaveWatchView();
+    this.trendingView.classList.remove('hidden');
+    this.watchView.classList.add('hidden');
+    this.trendingPage = 1;
+    this.closePreviewPanel();
+    this.continueSection.classList.add('hidden');
+    this.homeSectionTitle.textContent = 'My Library';
+    this.homeFilterControls.classList.add('hidden');
+    this.libraryButton.classList.add('active');
+    this.paginationTop.innerHTML = ''; this.paginationBottom.innerHTML = '';
+    this.trendingGrid.innerHTML = '<div class="loading-episodes"><div class="spinner"></div> Loading your library...</div>';
+    var self = this;
+    this.loadLibrary().then(function() { self.renderTrending(); });
+};
+
+/* ---------------- Home / trending (25 per page = 5x5) ---------------- */
+P._isWatchedItem = function(m) { return !!this.watchedSet[mediaKey(m)]; };
+P._genreMatches = function(m) {
+  if (this.genreFilter === 'all') return true;
+  var genreId = parseInt(this.genreFilter, 10), aliases = {
+    28: [28, 10759], 12: [12, 10759], 16: [16], 35: [35], 80: [80], 99: [99],
+    18: [18], 14: [14], 27: [27], 10749: [10749], 878: [878, 10765], 53: [53],
+    9648: [9648], 10751: [10751], 37: [37]
+  }[genreId] || [genreId];
+  return aliases.some(function(id) { return (m.genre_ids || []).indexOf(id) !== -1; });
+};
+P._visibleTrending = function() {
+    var self = this;
+    if (this.currentView === 'library') {
+        return this.libraryItems.map(function(it) {
+            return { id: it.tmdbId, media_type: it.mediaType, title: it.title, name: it.title, poster_path: it.posterPath };
+        }).filter(function(m) { return !!m.poster_path; });
+    }
+  return this.trendingFlat.filter(function(m) {
+    var typeMatches = self.mediaTypeFilter === 'all' || m.media_type === self.mediaTypeFilter;
+    var genreMatches = self._genreMatches(m);
+    return typeMatches && genreMatches && (self.showWatched || !self._isWatchedItem(m));
+  });
+};
+P._trendingExhausted = function() { return this.currentView === 'library' || (this.trendingTotalPages != null && this.trendingNextPage > this.trendingTotalPages); };
+
+P._refreshCurrentView = function() {
+    var self = this;
+    if (this.currentView === 'library') { this.renderTrending(); return; }
+    this._fillTrending(this.trendingPage).then(function() { self.renderTrending(); self.renderPagination(); });
+};
+
+// Makes sure enough (filtered) items are loaded to fill `page`. TMDB gives 20 per request; we serve 25 per page.
+P._fillTrending = function(page) {
+    var self = this;
+    if (this.currentView === 'library') return Promise.resolve();
+    if (this._visibleTrending().length >= page * PAGE_SIZE || this._trendingExhausted()) return Promise.resolve();
+    if (this.trendingLoading) return this.trendingLoading.then(function() { return self._fillTrending(page); });
+    this.trendingLoading = this.tmdb('/trending/all/week?language=en-US&page=' + this.trendingNextPage).then(function(r) {
+        self.trendingLoading = null;
+        if (!r || !r.results) { self.trendingTotalPages = self.trendingNextPage - 1; return; }
+        self.trendingTotalPages = Math.min(r.total_pages || TRENDING_MAX_TMDB_PAGES, TRENDING_MAX_TMDB_PAGES);
+        var have = {}; self.trendingFlat.forEach(function(m) { have[mediaKey(m)] = 1; });
+        r.results.forEach(function(m) {
+            if ((m.media_type === 'movie' || m.media_type === 'tv') && m.poster_path && !have[mediaKey(m)]) self.trendingFlat.push(m);
+        });
+        self.trendingNextPage++;
+        return self._fillTrending(page);
+    });
+    return this.trendingLoading;
+};
+
+P._leaveWatchView = function() {
+    this.stopProgressTracking();
+    this.leaveWTRoom(true);
+    this.activeMedia = null; this.watchedEpisodes = {}; this.movieWatched = false; this._lastIframeArgs = null;
+    localStorage.removeItem(STORAGE_KEY);
+    this.updateAutoMarkStatusUI(null);
+    this.videoIframe.src = 'about:blank';   // otherwise the hidden player keeps playing audio
+    document.title = 'CineStream - Movies & Series';
+};
+
+P.loadTrending = function(page) {
+    var self = this;
+    page = page || 1;
+    this.currentView = 'home';
+    this.homeSectionTitle.textContent = 'Trending Movies & Series Right Now';
+    this.homeFilterControls.classList.remove('hidden');
+    this.libraryButton.classList.remove('active');
+    this._leaveWatchView();
+    this.trendingView.classList.remove('hidden');
+    this.watchView.classList.add('hidden');
+    this.trendingPage = page;
+    this.closePreviewPanel();
+    this.loadContinueWatching();
+    this.loadLibrary().then(function() { if (self.currentView === 'home') { self.renderTrending(); self._highlightPreviewCard(); } });
+    if (!this.trendingFlat.length) { this.trendingGrid.innerHTML = '<div class="loading-episodes"><div class="spinner"></div> Loading trending...</div>'; }
+    this.renderPagination(true);
+    this._fillTrending(page).then(function() {
+        self.renderTrending(); self.renderPagination();
+        self.loadWatchedAllData();
+    });
+};
+
+P.renderPagination = function(loading) {
+    if (this.currentView === 'library') { this.paginationTop.innerHTML = ''; this.paginationBottom.innerHTML = ''; return; }
+    var page = this.trendingPage, visible = this._visibleTrending().length;
+    var hasNext = visible > page * PAGE_SIZE || !this._trendingExhausted();
+    var last = this._trendingExhausted() ? Math.max(1, Math.ceil(visible / PAGE_SIZE)) : null;
+    var html = '<button class="page-btn" data-page="' + (page - 1) + '"' + (page <= 1 || loading ? ' disabled' : '') + '>&#8592; Prev</button>' +
+        '<span class="page-indicator">' + (loading ? 'Loading...' : 'Page ' + page + (last ? ' of ' + last : '')) + '</span>' +
+        '<button class="page-btn" data-page="' + (page + 1) + '"' + (!hasNext || loading ? ' disabled' : '') + '>Next &#8594;</button>';
+    this.paginationTop.innerHTML = html; this.paginationBottom.innerHTML = html;
+};
+
+P.renderTrending = function() {
+    var self = this, visible = this._visibleTrending();
+    var isLib = this.currentView === 'library';
+    var maxPage = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+    if (this.trendingPage > maxPage && this._trendingExhausted()) this.trendingPage = maxPage;
+    var slice = isLib ? visible : visible.slice((this.trendingPage - 1) * PAGE_SIZE, this.trendingPage * PAGE_SIZE);
+    var html = '';
+    slice.forEach(function(m) {
+        var title = m.title || m.name, year = (m.release_date || m.first_air_date || '').substring(0, 4);
+        var meta = (m.media_type === 'tv' ? 'Series' : 'Movie') + (year ? DOT + year : '');
+        var hd = self.hdCache[mediaKey(m)] && self.hdCache[mediaKey(m)][0] ? '<div class="card-badge hd">HD</div>' : '';
+        var inLib = self.isInLibrary(m.media_type, m.id);
+        html += '<div class="media-card" data-id="' + m.id + '" data-type="' + m.media_type + '" tabindex="0" role="button" aria-label="' + esc(title) + '">' +
+            '<div class="card-poster"><img src="https://image.tmdb.org/t/p/w342' + m.poster_path + '" alt="" loading="lazy">' + hd +
+            (self._isWatchedItem(m) ? '<div class="card-badge check">&#10003;</div>' : '') +
+            (inLib && !isLib ? '<div class="card-badge lib" title="In your library">&#128218;</div>' : '') + '</div>' +
+            '<div class="media-card-info"><div class="media-card-title">' + esc(title) + '</div><div class="media-card-meta">' + esc(meta) + '</div></div></div>';
+    });
+    if (!slice.length) html = '<p class="empty-note">' + (isLib ? 'Your library is empty. Add movies or series from their preview panel or watch page.' : (this.trendingFlat.length ? 'Nothing left to show here. Turn on \u201CShow Watched\u201D to see everything.' : 'No results found.')) + '</p>';
+    this.trendingGrid.innerHTML = html;
+    if (this.previewSelection) this._highlightPreviewCard();
+    if (!isLib) this._scheduleHD(slice);
+};
+
+P.loadWatchedAllData = function() {
+    var self = this;
+    if (!this.user) return;
+    this.api('/api/watched/all').then(function(d) {
+        if (!d || !d.success) return;
+        self.watchedAllData = d;
+        var set = {};
+        d.movies.forEach(function(id) { set['movie:' + id] = true; });
+        d.episodes.forEach(function(e) { set['tv:' + e.tmdbId] = true; });
+        self.watchedSet = set;
+        if (self.trendingView.classList.contains('hidden')) return;
+        self._refreshCurrentView();
+    });
+};
+
+/* ---------------- HD badge ---------------- */
+// A browser cannot inspect the quality of a cross-origin embed, so "HD" is
+// derived from (a) TMDB release data - a title with a digital/physical/TV
+// release has HD sources, theatre-only titles usually only have CAM copies -
+// and (b) any server that defines hdCheck() in VIDEO_SERVERS.
+P._loadHDCache = function() {
+    try {
+        var o = JSON.parse(localStorage.getItem(HD_KEY) || '{}'), now = Date.now(), out = {};
+        Object.keys(o).forEach(function(k) { if (o[k] && now - o[k][1] < 86400000) out[k] = o[k]; });
+        return out;
+    } catch (e) { return {}; }
+};
+P._saveHDCache = function() { try { localStorage.setItem(HD_KEY, JSON.stringify(this.hdCache)); } catch (e) {} };
+P.checkHD = function(m) {
+    var self = this;
+    var date = m.release_date || m.first_air_date || '';
+    var today = new Date().toISOString().substring(0, 10);
+    var proxy;
+    if (!date || date > today) proxy = Promise.resolve(false);
+    else if (m.media_type === 'tv' || (Date.now() - new Date(date).getTime()) > 180 * 86400000) proxy = Promise.resolve(true);
+    else proxy = this.tmdb('/movie/' + m.id + '/release_dates?language=en-US').then(function(r) {
+        if (!r || !r.results) return false;
+        return r.results.some(function(c) {
+            return (c.release_dates || []).some(function(rd) { return (rd.type === 4 || rd.type === 5 || rd.type === 6) && (rd.release_date || '').substring(0, 10) <= today; });
+        });
+    });
+    var checks = [proxy];
+    VIDEO_SERVERS.forEach(function(s) {
+        if (typeof s.hdCheck === 'function') checks.push(Promise.resolve().then(function() { return s.hdCheck(m.media_type, m.id); }).catch(function() { return false; }));
+    });
+    return Promise.all(checks).then(function(a) { return a.some(Boolean); });
+};
+P._scheduleHD = function(items) {
+    var self = this;
+    var queue = items.filter(function(m) { var k = mediaKey(m); return self.hdCache[k] === undefined && !self._hdInflight[k]; });
+    var idx = 0, active = 0;
+    function pump() {
+        while (active < 4 && idx < queue.length) {
+            (function(m) {
+                var k = mediaKey(m); active++; self._hdInflight[k] = true;
+                self.checkHD(m).catch(function() { return false; }).then(function(v) {
+                    self.hdCache[k] = [v ? 1 : 0, Date.now()]; delete self._hdInflight[k];
+                    if (v) self._applyHDBadge(m);
+                    active--; pump();
+                });
+            })(queue[idx++]);
+        }
+        if (!active && idx >= queue.length) self._saveHDCache();
+    }
+    pump();
+};
+P._applyHDBadge = function(m) {
+    var card = this.trendingGrid.querySelector('.media-card[data-id="' + m.id + '"][data-type="' + m.media_type + '"] .card-poster');
+    if (card && !card.querySelector('.card-badge.hd')) card.insertAdjacentHTML('beforeend', '<div class="card-badge hd">HD</div>');
+    if (this.previewSelection && this.previewSelection.id === m.id && this.previewSelection.type === m.media_type) {
+        var hero = this.previewPanelContent.querySelector('.preview-hero');
+        if (hero && !hero.querySelector('.card-badge.hd')) hero.insertAdjacentHTML('beforeend', '<div class="card-badge hd">HD</div>');
+    }
+};
+
+/* ---------------- Preview column (always visible) ---------------- */
+P._findTrending = function(id, type) {
+    if (this.currentView === 'library') {
+        var it = this.libraryItems.find(function(i) { return i.tmdbId === id && i.mediaType === type; });
+        return it ? { id: it.tmdbId, media_type: it.mediaType, title: it.title, name: it.title, poster_path: it.posterPath } : null;
+    }
+    return this.trendingFlat.find(function(m) { return m.id === id && m.media_type === type; });
+};
+P.onTrendingClick = function(id, type) {
+    var item = this._findTrending(id, type); if (!item) return;
+    if (this.previewSelection && this.previewSelection.id === id && this.previewSelection.type === type) { this.openFromPreview(); return; }
+    this.previewSelection = { id: id, type: type };
+    this._highlightPreviewCard();
+    this.showPreviewPanel(item);
+};
+P._highlightPreviewCard = function() {
+    var sel = this.previewSelection;
+    this.trendingGrid.querySelectorAll('.media-card').forEach(function(el) {
+        el.classList.toggle('preview-selected', !!sel && parseInt(el.dataset.id, 10) === sel.id && el.dataset.type === sel.type);
+    });
+};
+P.showPreviewPanel = function(item) {
+    var self = this, token = ++this.previewToken;
+    this.homeLayout.classList.add('has-preview');
+    this.previewBackdrop.classList.add('open');
+    this.previewPanelContent.scrollTop = 0;
+    this._renderPreview(item, null);
+    this.tmdb('/' + item.media_type + '/' + item.id + '?language=en-US&append_to_response=credits').then(function(d) {
+        if (token === self.previewToken && d && d.id) self._renderPreview(item, d);
+    });
+};
+P._renderEmptyPreview = function() {
+    this.previewPanelContent.innerHTML = '<div class="preview-empty"><div class="preview-empty-icon">&#127916;</div><div>Select a title to see details here.</div></div>';
+};
+P._renderPreview = function(item, d) {
+    var isTv = item.media_type === 'tv', title = item.title || item.name;
+    var year = (item.release_date || item.first_air_date || '').substring(0, 4);
+    var rating = item.vote_average ? item.vote_average.toFixed(1) + ' \u2605' : '';
+    var extra = '';
+    if (d) {
+        if (isTv && d.number_of_seasons) extra = d.number_of_seasons + ' season' + (d.number_of_seasons > 1 ? 's' : '');
+        if (!isTv && d.runtime) extra = Math.floor(d.runtime / 60) + 'h ' + (d.runtime % 60) + 'm';
+    }
+    var meta = [isTv ? 'Series' : 'Movie', year, extra, rating].filter(Boolean).join(DOT);
+    var img = item.backdrop_path ? 'https://image.tmdb.org/t/p/w780' + item.backdrop_path : (item.poster_path ? 'https://image.tmdb.org/t/p/w500' + item.poster_path : '');
+    var key = mediaKey(item), chips = '';
+    if (this.hdCache[key] && this.hdCache[key][0]) chips += '<span class="chip hd">HD</span>';
+    if (this._isWatchedItem(item)) chips += '<span class="chip ok">&#10003; Watched</span>';
+    var inLib = this.isInLibrary(item.media_type, item.id);
+    if (inLib) chips += '<span class="chip lib">&#128218; In Library</span>';
+    if (d && d.genres) d.genres.slice(0, 4).forEach(function(g) { chips += '<span class="chip">' + esc(g.name) + '</span>'; });
+    var cast = d && d.credits && d.credits.cast ? d.credits.cast.slice(0, 5).map(function(c) { return c.name; }).join(', ') : '';
+    var cont = this.continueItems.find(function(i) { return i.tmdbId === item.id && i.mediaType === item.media_type; });
+    var label = cont ? (isTv ? 'Resume S' + cont.season + ' E' + cont.episode : 'Resume') : 'Play ' + (isTv ? 'Series' : 'Movie');
+    this.previewPanelContent.innerHTML =
+        '<div class="preview-hero" data-action="open" title="Open">' + (img ? '<img src="' + img + '" alt="">' : '') +
+        (this.hdCache[key] && this.hdCache[key][0] ? '<div class="card-badge hd">HD</div>' : '') +
+        '<div class="preview-play"><span>&#9654;</span></div></div>' +
+        '<div class="preview-body"><h2>' + esc(title) + '</h2>' +
+        (d && d.tagline ? '<div class="preview-tagline">' + esc(d.tagline) + '</div>' : '') +
+        '<div class="preview-meta">' + esc(meta) + '</div>' +
+        (chips ? '<div class="preview-chips">' + chips + '</div>' : '') +
+        '<p class="preview-overview">' + esc((d && d.overview) || item.overview || 'No overview available.') + '</p>' +
+        (cast ? '<div class="preview-cast"><b>Cast:</b> ' + esc(cast) + '</div>' : '') +
+        '<div class="preview-actions"><button class="preview-open-btn" data-action="open">&#9654; ' + esc(label) + '</button>' +
+        '<button class="preview-lib-btn' + (inLib ? ' in-library' : '') + '" data-action="toggle-lib">' + (inLib ? '&#10003; In Library' : '+ Library') + '</button></div>' +
+        '<div class="preview-hint">Click the picture, the button, or the same poster again to open.</div></div>';
+};
+P.openFromPreview = function() {
+    if (!this.previewSelection) return;
+    var sel = this.previewSelection, item = this._findTrending(sel.id, sel.type);
+    if (!item) return;
+    var cont = this.continueItems.find(function(i) { return i.tmdbId === item.id && i.mediaType === item.media_type; });
+    if (cont) this.openMedia(item, cont.season, cont.episode, false, true);
+    else this.openMedia(item, null, null, false);
+};
+P.closePreviewPanel = function() {
+    this.previewSelection = null; this.previewToken++;
+    this.homeLayout.classList.remove('has-preview');
+    this.previewBackdrop.classList.remove('open');
+    this.trendingGrid.querySelectorAll('.media-card.preview-selected').forEach(function(el) { el.classList.remove('preview-selected'); });
+    this._renderEmptyPreview();
+};
+
+P.hideRandomModal = function() {
+  this.randomModal.classList.remove('open');
+  this.randomItem = null;
+};
+P.showRandomModal = function() {
+  var self = this;
+  this.randomModal.classList.add('open');
+  this.randomContent.innerHTML = '<div class="random-loading"><div class="spinner"></div></div>';
+  var type = Math.random() < 0.5 ? 'movie' : 'tv';
+  var page = Math.floor(Math.random() * 500) + 1;
+  this.tmdb('/discover/' + type + '?language=en-US&include_adult=false&sort_by=popularity.desc&page=' + page).then(function(data) {
+    if (!data || !data.results || !data.results.length) {
+      self.randomContent.innerHTML = '<div class="random-loading">No random title found. Try again.</div>';
+      return;
+    }
+    var candidates = data.results.filter(function(item) {
+      return item.id && item.poster_path && (!self.randomItem || item.id !== self.randomItem.id || type !== self.randomItem.media_type);
+    });
+    if (!candidates.length) candidates = data.results.filter(function(item) { return item.id && item.poster_path; });
+    if (!candidates.length) {
+      self.randomContent.innerHTML = '<div class="random-loading">No random title found. Try again.</div>';
+      return;
+    }
+    var item = candidates[Math.floor(Math.random() * candidates.length)];
+    item.media_type = type;
+    self.randomItem = item;
+    self.tmdb('/' + type + '/' + item.id + '?language=en-US&append_to_response=credits').then(function(details) {
+      if (self.randomModal.classList.contains('open') && self.randomItem === item) self.renderRandomItem(item, details && details.id ? details : null);
+    });
+  });
+};
+P.renderRandomItem = function(item, details) {
+  var isTv = item.media_type === 'tv';
+  var title = (details && (details.title || details.name)) || item.title || item.name || 'Untitled';
+  var year = ((details && (details.release_date || details.first_air_date)) || item.release_date || item.first_air_date || '').substring(0, 4);
+  var rating = (details && details.vote_average) || item.vote_average;
+  var extra = isTv ? (details && details.number_of_seasons ? details.number_of_seasons + ' season' + (details.number_of_seasons === 1 ? '' : 's') : '') : (details && details.runtime ? fmtTime(details.runtime * 60) : '');
+  var meta = [(isTv ? 'Series' : 'Movie'), year, extra, rating ? Number(rating).toFixed(1) + ' &#9733;' : ''].filter(Boolean).join(DOT);
+  var genres = details && details.genres ? details.genres : [];
+  var cast = details && details.credits && details.credits.cast ? details.credits.cast.slice(0, 6).map(function(person) { return person.name; }).join(', ') : 'Cast information unavailable.';
+  var poster = details && details.poster_path || item.poster_path;
+  var overview = details && details.overview || item.overview || 'No description available.';
+  this.randomContent.innerHTML = '<div class="random-content">' +
+    '<div class="random-poster">' + (poster ? '<img src="https://image.tmdb.org/t/p/w500' + poster + '" alt="' + esc(title) + '">' : '') + '</div>' +
+    '<div class="random-details"><div class="random-meta">' + meta + '</div><h2>' + esc(title) + '</h2>' +
+    '<div class="random-genres">' + genres.slice(0, 5).map(function(genre) { return '<span class="chip">' + esc(genre.name) + '</span>'; }).join('') + '</div>' +
+    '<p class="random-description">' + esc(overview) + '</p>' +
+    '<p class="random-cast"><strong>Cast:</strong> ' + esc(cast) + '</p>' +
+    '<div class="random-actions"><button class="random-cancel-btn" data-random-action="cancel">Cancel</button><button class="random-skip-btn" data-random-action="skip">Skip</button><button class="random-play-btn" data-random-action="play">Play</button></div></div></div>';
+  var self = this;
+  this.randomContent.querySelectorAll('[data-random-action]').forEach(function(button) {
+    button.addEventListener('click', function() {
+      var action = button.dataset.randomAction;
+      if (action === 'cancel') self.hideRandomModal();
+      else if (action === 'skip') self.showRandomModal();
+      else { self.hideRandomModal(); self.openMedia(item, null, null, false); }
+    });
+  });
+};
+
+/* ---------------- Search ---------------- */
+P.executeSearch = function(query) {
+    var self = this;
+    this.tmdb('/search/multi?query=' + encodeURIComponent(query) + '&language=en-US').then(function(data) {
+        if (!data || !data.results || !data.results.length) {
+            self.searchResults.innerHTML = '<div style="padding:16px;color:var(--text-muted);text-align:center;">No results found.</div>';
+            self.searchDropdown.style.display = 'block'; return;
+        }
+        var items = data.results.filter(function(m) { return (m.media_type === 'movie' || m.media_type === 'tv') && m.poster_path; }).slice(0, 8);
+        var html = '';
+        items.forEach(function(m) {
+            var year = (m.release_date || m.first_air_date || '').substring(0, 4);
+            html += '<div class="search-item" data-id="' + m.id + '" data-type="' + m.media_type + '"><img src="https://image.tmdb.org/t/p/w92' + m.poster_path + '" alt="">' +
+                '<div class="search-item-info"><h4>' + esc(m.title || m.name) + '</h4><p>' + (m.media_type === 'tv' ? 'Series' : 'Movie') + (year ? DOT + year : '') + '</p></div></div>';
+        });
+        self.searchResults.innerHTML = html;
+        self.searchDropdown.style.display = 'block';
+        self.searchResults.querySelectorAll('.search-item').forEach(function(el) {
+            el.addEventListener('click', function() {
+                var id = parseInt(el.dataset.id, 10), type = el.dataset.type;
+                self.searchDropdown.style.display = 'none'; self.searchInput.value = '';
+                var item = items.find(function(m) { return m.id === id && m.media_type === type; });
+                if (item) self.openMedia(item, null, null, false);
+            });
+        });
+    });
+};
+
+/* ---------------- Episode math ---------------- */
+P._seasonsList = function() {
+    var d = this.currentSeriesDetails;
+    return d ? (d.seasons || []).filter(function(s) { return s.season_number > 0; }).sort(function(a, b) { return a.season_number - b.season_number; }) : [];
+};
+P._findNextUnwatched = function(seasons, watchedMap) {
+    var ordered = seasons.slice().sort(function(a, b) { return a.season_number - b.season_number; });
+    for (var i = 0; i < ordered.length; i++) {
+        for (var e = 1; e <= (ordered[i].episode_count || 0); e++) if (!watchedMap[ordered[i].season_number + '-' + e]) return { season: ordered[i].season_number, episode: e };
+    }
+    return null;
+};
+P._episodeAfter = function(season, episode) {
+    var list = this._seasonsList();
+    if (!list.length) return { season: season, episode: episode + 1 };
+    for (var i = 0; i < list.length; i++) {
+        if (list[i].season_number === season) {
+            if (episode < (list[i].episode_count || 0)) return { season: season, episode: episode + 1 };
+            return list[i + 1] ? { season: list[i + 1].season_number, episode: 1 } : null;
+        }
+    }
+    return null;
+};
+P._episodeBefore = function(season, episode) {
+    if (episode > 1) return { season: season, episode: episode - 1 };
+    var list = this._seasonsList();
+    for (var i = 1; i < list.length; i++) if (list[i].season_number === season) return { season: list[i - 1].season_number, episode: list[i - 1].episode_count || 1 };
+    return null;
+};
+
+/* ---------------- Open media ---------------- */
+// season/episode null => resume at the first unwatched episode. exactPosition => use them as given.
+P.openMedia = function(mediaObj, season, episode, isRestore, exactPosition) {
+    var self = this;
+    this.stopProgressTracking();
+    this.closePreviewPanel();
+    this.activeMedia = { id: mediaObj.id, media_type: mediaObj.media_type, title: mediaObj.title || mediaObj.name, name: mediaObj.title || mediaObj.name, poster_path: mediaObj.poster_path };
+    this.activeSeason = season || 1; this.activeEpisode = episode || 1; this.viewSeason = this.activeSeason;
+    this.watchedEpisodes = {}; this.movieWatched = false; this.episodeRuntimes = {}; this.episodeTitles = {};
+    this.currentSeriesDetails = null; this.movieRuntime = 0; this._resumeAt = 0;
+
+    this.trendingView.classList.add('hidden');
+    this.watchView.classList.remove('hidden');
+    window.scrollTo(0, 0);
+    this.progressBarContainer.classList.remove('visible'); this.progressBarFill.style.width = '0%'; this.progressBarFill.classList.remove('marked');
+    this.updateAutoMarkStatusUI(null);
+    this.watchTitle.textContent = this.activeMedia.title; this.watchMeta.textContent = '';
+    this.watchOverview.textContent = 'Loading details...'; this.watchedIndicator.innerHTML = '';
+    this.episodeSelector.innerHTML = '<div class="loading-episodes"><div class="spinner"></div> Loading...</div>';
+    this.watchNav.innerHTML = '';
+    this.kbdHint.innerHTML = this.activeMedia.media_type === 'tv' ? 'Shortcuts: <kbd>N</kbd> next episode, <kbd>P</kbd> previous, <kbd>/</kbd> search' : '';
+    this._updateDocTitle();
+    this.updateWTButton();
+    this.updateLibraryIndicator();
+
+    var needsAutoResume = this.activeMedia.media_type === 'tv' && !season && !episode && !exactPosition;
+    var id = this.activeMedia.id;
+
+    if (this.activeMedia.media_type === 'tv') {
+        Promise.all([
+            this.tmdb('/tv/' + id + '?language=en-US'),
+            this.user ? this.api('/api/watched/series/' + id) : Promise.resolve(null),
+            this.user ? this.api('/api/continue/item/tv/' + id) : Promise.resolve(null)
+        ]).then(function(r) {
+            var details = r[0], watched = r[1], cont = r[2];
+            if (watched && watched.success) watched.episodes.forEach(function(ep) { self.watchedEpisodes[ep.season + '-' + ep.episode] = true; });
+            if (!details || details.success === false || !details.id) {
+                self.watchOverview.textContent = 'Failed to load details.';
+                self.episodeSelector.innerHTML = '<p style="color:var(--text-muted);padding:20px;">Failed to load.</p>';
+                return;
+            }
+            self.currentSeriesDetails = details;
+            if (needsAutoResume && self.user) {
+                var next = self._findNextUnwatched(self._seasonsList(), self.watchedEpisodes);
+                if (next) { self.activeSeason = next.season; self.activeEpisode = next.episode; }
+            }
+            self.viewSeason = self.activeSeason;
+            if (cont && cont.success && cont.item && cont.item.season === self.activeSeason && cont.item.episode === self.activeEpisode) self._resumeAt = cont.item.progressSeconds || 0;
+            self._renderTVDetails(details);
+        });
+    } else {
+        Promise.all([
+            this.tmdb('/movie/' + id + '?language=en-US'),
+            this.user ? this.api('/api/watched/movie/' + id) : Promise.resolve(null),
+            this.user ? this.api('/api/continue/item/movie/' + id) : Promise.resolve(null)
+        ]).then(function(r) {
+            var details = r[0], watched = r[1], cont = r[2];
+            if (watched && watched.success) self.movieWatched = watched.watched;
+            self._resumeAt = (cont && cont.success && cont.item) ? (cont.item.progressSeconds || 0) : 0;
+            self.episodeSelector.innerHTML = '';
+            if (details && details.id) self._renderMovieDetails(details);
+            else self.watchOverview.textContent = 'Failed to load details.';
+            self.updateMovieWatchedUI();
+        });
+    }
+    this.saveState();
+};
+
+P._updateDocTitle = function() {
+    if (!this.activeMedia) return;
+    document.title = (this.activeMedia.media_type === 'tv' ? 'S' + this.activeSeason + ' E' + this.activeEpisode + DOT : '') + this.activeMedia.title + ' - CineStream';
+};
+
+P._renderTVDetails = function(details) {
+    var self = this, seasons = this._seasonsList(), year = (details.first_air_date || '').substring(0, 4);
+    if (!this.activeMedia.poster_path && details.poster_path) this.activeMedia.poster_path = details.poster_path;
+    this.watchTitle.textContent = details.name || this.activeMedia.title;
+    this.watchMeta.textContent = 'Series' + (year ? DOT + year : '') + DOT + seasons.length + ' Season' + (seasons.length !== 1 ? 's' : '');
+    this.watchOverview.textContent = details.overview || 'No overview available.';
+    var dd = '<select class="season-dropdown" id="season-select">';
+    seasons.forEach(function(s) { dd += '<option value="' + s.season_number + '"' + (s.season_number === self.viewSeason ? ' selected' : '') + '>Season ' + s.season_number + '</option>'; });
+    dd += '</select>';
+    this.episodeSelector.innerHTML = '<div class="episode-selector-header"><h3>Episodes</h3>' +
+        (this.user ? '<button class="watched-until-btn" id="watched-until-btn" onclick="app.markWatchedUntilHere()">&#10003; Watched Until Here</button>' : '') + '</div>' +
+        dd + '<div class="episode-list" id="episode-list"><div class="loading-episodes"><div class="spinner"></div></div></div>';
+    document.getElementById('season-select').addEventListener('change', function(e) {
+        // Only browses the season. The player keeps playing until an episode is clicked.
+        self.viewSeason = parseInt(e.target.value, 10);
+        self.loadSeasonEpisodes(details.id);
+    });
+    this._setIframeSrc('tv', details.id, this.activeSeason, this.activeEpisode, false, this._resumeAt);
+    this.startProgressTracking(details.id, 'tv', this.activeSeason, this.activeEpisode, '', 0);
+    this.renderWatchNav();
+    this.loadSeasonEpisodes(details.id);
+};
+
+P.loadSeasonEpisodes = function(tvId) {
+    var self = this, epList = document.getElementById('episode-list'), season = this.viewSeason;
+    if (!epList) return;
+    epList.innerHTML = '<div class="loading-episodes"><div class="spinner"></div></div>';
+    this.tmdb('/tv/' + tvId + '/season/' + season + '?language=en-US').then(function(sd) {
+        if (season !== self.viewSeason) return;          // user switched again meanwhile
+        if (!sd || !sd.episodes) { epList.innerHTML = '<p style="color:var(--text-muted);padding:20px;">Failed to load episodes.</p>'; return; }
+        var html = '';
+        sd.episodes.filter(function(e) { return e.episode_type !== 'clip'; }).forEach(function(ep) {
+            var key = season + '-' + ep.episode_number, name = ep.name || 'Episode ' + ep.episode_number, w = self.isEpWatched(season, ep.episode_number);
+            if (ep.runtime) self.episodeRuntimes[key] = ep.runtime;
+            self.episodeTitles[key] = name;
+            html += '<div class="episode-item' + (w ? ' watched' : '') + '" data-season="' + season + '" data-episode="' + ep.episode_number + '" data-title="' + esc(name) + '">' +
+                '<span class="ep-num">' + ep.episode_number + '</span>' +
+                '<div class="ep-info"><div class="ep-title">' + esc(name) + '</div><div class="ep-desc">' + esc(ep.overview || 'No description.') + '</div></div>' +
+                (self.user ? '<button class="watch-toggle' + (w ? ' watched' : '') + '" aria-label="Toggle watched">' + (w ? '&#10003;' : '') + '</button>' : '') + '</div>';
+        });
+        epList.innerHTML = html;
+        epList.querySelectorAll('.episode-item').forEach(function(item) {
+            item.addEventListener('click', function(e) {
+                var s = parseInt(item.dataset.season, 10), en = parseInt(item.dataset.episode, 10);
+                if (e.target.closest('.watch-toggle')) { e.stopPropagation(); self.toggleEpisodeWatched(self.activeMedia.id, s, en, item.dataset.title); return; }
+                self.playEpisode(s, en, item.dataset.title);
+            });
+        });
+        self._highlightActiveEpisode();
+    });
+};
+
+P._highlightActiveEpisode = function() {
+    var s = this.activeSeason, e = this.activeEpisode, list = document.getElementById('episode-list'), act = null;
+    if (!list) return;
+    list.querySelectorAll('.episode-item').forEach(function(it) {
+        var on = parseInt(it.dataset.season, 10) === s && parseInt(it.dataset.episode, 10) === e;
+        it.classList.toggle('active', on); if (on) act = it;
+    });
+    if (act) list.scrollTop = Math.max(0, act.offsetTop - list.clientHeight / 2 + act.clientHeight / 2);
+};
+
+// Keeps the list / dropdown / nav in step with the episode that is actually playing.
+P._syncEpisodeUI = function() {
+    var sel = document.getElementById('season-select');
+    if (sel && this.activeMedia && parseInt(sel.value, 10) !== this.activeSeason) {
+        sel.value = String(this.activeSeason); this.viewSeason = this.activeSeason;
+        this.loadSeasonEpisodes(this.activeMedia.id);
+    } else this._highlightActiveEpisode();
+    this.renderWatchNav();
+    this._updateDocTitle();
+};
+
+P.playEpisode = function(season, episode, title) {
+    if (this.wtRoomCode && !this.wtIsHost) { this.toast('Only the host can change episodes', 'info'); return; }
+    var id = this.activeMedia.id;
+    this.activeSeason = season; this.activeEpisode = episode;
+    this._setIframeSrc('tv', id, season, episode);
+    this.startProgressTracking(id, 'tv', season, episode, title || this.episodeTitles[season + '-' + episode] || '', 0);
+    if (this.wtRoomCode && this.wtIsHost) this.wtChangeEpisode(season, episode);
+    this.saveState();
+    this._syncEpisodeUI();
+};
+P.playAdjacent = function(dir) {
+    if (!this.activeMedia || this.activeMedia.media_type !== 'tv') return;
+    var t = dir > 0 ? this._episodeAfter(this.activeSeason, this.activeEpisode) : this._episodeBefore(this.activeSeason, this.activeEpisode);
+    if (t) this.playEpisode(t.season, t.episode);
+};
+P.renderWatchNav = function() {
+    if (!this.activeMedia || this.activeMedia.media_type !== 'tv') { this.watchNav.innerHTML = ''; return; }
+    var prev = this._episodeBefore(this.activeSeason, this.activeEpisode), next = this._episodeAfter(this.activeSeason, this.activeEpisode);
+    var name = this.episodeTitles[this.activeSeason + '-' + this.activeEpisode];
+    this.watchNav.innerHTML = '<button class="nav-btn" data-nav="prev"' + (prev ? '' : ' disabled') + '>&#8592; Prev</button>' +
+        '<span class="nav-label">S' + this.activeSeason + ' E' + this.activeEpisode + (name ? DOT + esc(name) : '') + '</span>' +
+        '<button class="nav-btn" data-nav="next"' + (next ? '' : ' disabled') + '>Next &#8594;</button>';
+};
+
+P._renderMovieDetails = function(details) {
+    var year = (details.release_date || '').substring(0, 4);
+    var rt = details.runtime ? Math.floor(details.runtime / 60) + 'h ' + (details.runtime % 60) + 'm' : '';
+    if (!this.activeMedia.poster_path && details.poster_path) this.activeMedia.poster_path = details.poster_path;
+    this.movieRuntime = details.runtime || 0;
+    this.watchTitle.textContent = details.title || this.activeMedia.title;
+    this.watchMeta.textContent = 'Movie' + (year ? DOT + year : '') + (rt ? DOT + rt : '');
+    this.watchOverview.textContent = details.overview || 'No overview available.';
+    this.updateMovieWatchedUI();
+    this._setIframeSrc('movie', details.id, null, null, false, this._resumeAt);
+    this.startProgressTracking(details.id, 'movie', null, null, details.title, details.runtime);
+};
+
+/* ---------------- Player / servers ---------------- */
+P.getActiveServer = function() {
+    for (var i = 0; i < VIDEO_SERVERS.length; i++) if (VIDEO_SERVERS[i].id === this.activeServerId) return VIDEO_SERVERS[i];
+    return VIDEO_SERVERS[0];
+};
+P._setIframeSrc = function(type, id, season, episode, forceReload, resumeSeconds) {
+    this._lastIframeArgs = { type: type, id: id, season: season, episode: episode };
+    var server = this.getActiveServer(), url = server.buildUrl(type, id, season, episode);
+    if (server.resumeParam && resumeSeconds && resumeSeconds > 0) url += (url.indexOf('?') === -1 ? '?' : '&') + server.resumeParam + '=' + Math.floor(resumeSeconds);
+    if (forceReload) url += (url.indexOf('?') === -1 ? '?' : '&') + '_r=' + Date.now();
+    this.videoIframe.src = url;
+    this.renderServerSelector();
+};
+P.renderServerSelector = function() {
+    var self = this, activeId = this.getActiveServer().id, html = '<span class="server-label">Server</span>';
+    VIDEO_SERVERS.forEach(function(s) { html += '<button type="button" class="server-btn' + (s.id === activeId ? ' active' : '') + '" data-server-id="' + s.id + '">' + esc(s.name) + '</button>'; });
+    this.serverSelector.innerHTML = html;
+    this.serverSelector.querySelectorAll('.server-btn').forEach(function(b) { b.addEventListener('click', function() { self.switchServer(b.dataset.serverId); }); });
+};
+P.switchServer = function(serverId) {
+    if (serverId === this.activeServerId) return;
+    this.activeServerId = serverId;
+    localStorage.setItem('cinestream_server', serverId);
+    if (!this._lastIframeArgs) { this.renderServerSelector(); return; }
+    this.hidePlayerStuckBanner();
+    var a = this._lastIframeArgs, t = this.track;
+    var pos = t && t.lastCur > 30 ? t.lastCur : 0;       // keep your place when the new server supports it
+    this._setIframeSrc(a.type, a.id, a.season, a.episode, true, pos);
+    if (t) this.startProgressTracking(t.tmdbId, t.type, t.season, t.episode, t.title, t.runtimeMin);
+    this.toast('Switched to ' + this.getActiveServer().name, 'info');
+};
+P.tryNextServer = function() {
+    var idx = VIDEO_SERVERS.indexOf(this.getActiveServer());
+    this.switchServer(VIDEO_SERVERS[(idx + 1) % VIDEO_SERVERS.length].id);
+};
+P.reloadPlayer = function() {
+    if (!this._lastIframeArgs) return;
+    var a = this._lastIframeArgs, t = this.track;
+    this.hidePlayerStuckBanner();
+    this._setIframeSrc(a.type, a.id, a.season, a.episode, true, t && t.lastCur > 30 ? t.lastCur : 0);
+    if (t) this.startProgressTracking(t.tmdbId, t.type, t.season, t.episode, t.title, t.runtimeMin);
+    this.toast('Reloading player...', 'info');
+};
+P.showPlayerStuckBanner = function() {
+    var self = this;
+    this.playerStuckBanner.classList.add('visible');
+    clearTimeout(this._stuckHideTimer);
+    this._stuckHideTimer = setTimeout(function() { self.hidePlayerStuckBanner(); }, 12000);
+};
+P.hidePlayerStuckBanner = function() { clearTimeout(this._stuckHideTimer); this.playerStuckBanner.classList.remove('visible'); };
+
+/* ---------------- Watched state ---------------- */
+P.isEpWatched = function(s, e) { return !!this.watchedEpisodes[s + '-' + e]; };
+P.updateEpisodeWatchedUI = function() {
+    var self = this;
+    document.querySelectorAll('.watch-toggle').forEach(function(el) { el.style.display = self.user ? 'flex' : 'none'; });
+    document.querySelectorAll('.episode-item').forEach(function(item) {
+        var w = self.user && self.isEpWatched(parseInt(item.dataset.season, 10), parseInt(item.dataset.episode, 10));
+        item.classList.toggle('watched', !!w);
+        var tg = item.querySelector('.watch-toggle');
+        if (tg) { tg.classList.toggle('watched', !!w); tg.innerHTML = w ? '&#10003;' : ''; }
+    });
+};
+P.updateMovieWatchedUI = function() {
+    if (!this.user || !this.activeMedia || this.activeMedia.media_type !== 'movie') { this.watchedIndicator.innerHTML = ''; return; }
+    var w = this.movieWatched;
+    this.watchedIndicator.innerHTML = '<div class="movie-watched-badge ' + (w ? 'watched' : 'not-watched') + '" onclick="app.toggleMovieWatched()">' + (w ? '&#10003; Watched' : '&#9675; Mark as Watched') + '</div>';
+};
+P.toggleEpisodeWatched = function(tmdbId, season, episode, title) {
+    if (!this.user) { this.showAuthModal('login'); return; }
+    var self = this, key = season + '-' + episode, was = this.isEpWatched(season, episode);
+    var body = JSON.stringify(was ? { tmdbId: tmdbId, season: season, episode: episode } : { tmdbId: tmdbId, season: season, episode: episode, title: title });
+    if (was) delete this.watchedEpisodes[key]; else this.watchedEpisodes[key] = true;
+    this.updateEpisodeWatchedUI();
+    this.api('/api/watched/episode', { method: was ? 'DELETE' : 'POST', body: body }).then(function(d) {
+        if (!d || !d.success) {
+            if (was) self.watchedEpisodes[key] = true; else delete self.watchedEpisodes[key];
+            self.updateEpisodeWatchedUI(); self.toast('Could not save \u2014 please try again.', 'error');
+        } else if (!was) self._checkSeriesFullyWatchedForContinue(tmdbId);
+    });
+};
+P.toggleMovieWatched = function() {
+    if (!this.user) { this.showAuthModal('login'); return; }
+    var self = this, id = this.activeMedia.id, was = this.movieWatched;
+    this.movieWatched = !was; this.updateMovieWatchedUI();
+    this.api('/api/watched/movie', { method: was ? 'DELETE' : 'POST', body: JSON.stringify(was ? { tmdbId: id } : { tmdbId: id, title: this.activeMedia.title }) }).then(function(d) {
+        if (!d || !d.success) { self.movieWatched = was; self.updateMovieWatchedUI(); self.toast('Could not save \u2014 please try again.', 'error'); }
+        else if (!was) { self.continueItems = self.continueItems.filter(function(i) { return !(i.tmdbId === id && i.mediaType === 'movie'); }); self.renderContinueWatching(); }
+    });
+};
+P.autoMarkEpisode = function(tmdbId, season, episode, title) {
+    if (!this.user || this.isEpWatched(season, episode)) return;
+    var self = this;
+    this.api('/api/watched/episode', { method: 'POST', body: JSON.stringify({ tmdbId: tmdbId, season: season, episode: episode, title: title }) }).then(function(d) {
+        if (d && d.success) {
+            self.watchedEpisodes[season + '-' + episode] = true; self.updateEpisodeWatchedUI();
+            self.toast('S' + season + ' E' + episode + ' marked as watched', 'success');
+            self._checkSeriesFullyWatchedForContinue(tmdbId);
+        } else self.toast('Could not save watched status \u2014 please try again.', 'error');
+    });
+};
+P.autoMarkMovie = function(tmdbId, title) {
+    if (!this.user || this.movieWatched) return;
+    var self = this;
+    this.api('/api/watched/movie', { method: 'POST', body: JSON.stringify({ tmdbId: tmdbId, title: title }) }).then(function(d) {
+        if (d && d.success) { self.movieWatched = true; self.updateMovieWatchedUI(); self.toast('Movie marked as watched', 'success'); }
+        else self.toast('Could not save watched status \u2014 please try again.', 'error');
+    });
+};
+P._checkSeriesFullyWatchedForContinue = function(tmdbId) {
+    if (!this.currentSeriesDetails || !this.activeMedia || this.activeMedia.media_type !== 'tv' || this.activeMedia.id !== tmdbId) return;
+    var self = this, seasons = this._seasonsList();
+    var all = seasons.length > 0 && seasons.every(function(s) {
+        for (var e = 1; e <= (s.episode_count || 0); e++) if (!self.isEpWatched(s.season_number, e)) return false;
+        return true;
+    });
+    if (all) this.removeContinueItem(tmdbId, 'tv');
+};
+P.markWatchedUntilHere = function() {
+    if (!this.user || !this.activeMedia || this.activeMedia.media_type !== 'tv') return;
+    if (!this.currentSeriesDetails) { this.toast('Still loading series info, try again in a moment.', 'info'); return; }
+    var self = this, btn = document.getElementById('watched-until-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Marking...'; }
+    var toMark = [];
+    this._seasonsList().forEach(function(s) {
+        if (s.season_number > self.activeSeason) return;
+        var upTo = s.season_number === self.activeSeason ? self.activeEpisode : (s.episode_count || 0);
+        for (var e = 1; e <= upTo; e++) if (!self.isEpWatched(s.season_number, e)) toMark.push({ season: s.season_number, episode: e });
+    });
+    function reset() { if (btn) { btn.disabled = false; btn.innerHTML = '&#10003; Watched Until Here'; } }
+    if (!toMark.length) { reset(); this.toast('Already up to date.', 'info'); return; }
+    this.api('/api/watched/episodes/bulk', { method: 'POST', body: JSON.stringify({ tmdbId: this.activeMedia.id, episodes: toMark }) }).then(function(d) {
+        reset();
+        if (d && d.success) {
+            toMark.forEach(function(ep) { self.watchedEpisodes[ep.season + '-' + ep.episode] = true; });
+            self.updateEpisodeWatchedUI();
+            self.toast('Marked ' + toMark.length + ' episode' + (toMark.length !== 1 ? 's' : '') + ' as watched', 'success');
+            self._checkSeriesFullyWatchedForContinue(self.activeMedia.id);
+        } else self.toast('Could not save \u2014 please try again.', 'error');
+    });
+};
+
+/* =====================================================================
+   PROGRESS TRACKING
+   One tracker for every server. Signals, best first:
+     1. postMessage from the player (any server that sends its playback
+        state: PLAYER_EVENT / {currentTime,duration} / {progress:{watched,duration}} / percent ...)
+     2. Estimate (players that stay silent): starts when you interact with
+        the player and counts real time while this tab is visible.
+   The episode being tracked follows the player: explicit season/episode
+   in the messages, or a change of duration / restart (NEXT EPISODE button).
+   ===================================================================== */
+P.startProgressTracking = function(tmdbId, mediaType, season, episode, title, runtimeMinutes) {
+    var self = this;
+    this._teardownTimers();
+    this.hidePlayerStuckBanner();
+    if (!this.user) { this.track = null; this.updateAutoMarkStatusUI(null); this.progressBarContainer.classList.remove('visible'); return; }
+    this.track = {
+        tmdbId: tmdbId, type: mediaType, season: season, episode: episode, title: title || '', runtimeMin: runtimeMinutes || 0,
+        marked: mediaType === 'tv' ? this.isEpWatched(season, episode) : this.movieWatched,
+        done: false, mode: null, estActive: false, estElapsed: 0,
+        lastCur: 0, lastDur: 0, lastPct: 0, lastSaved: null
+    };
+    this.progressBarContainer.classList.add('visible');
+    this.progressBarFill.style.width = '0%'; this.progressBarFill.classList.remove('marked');
+    this.updateAutoMarkStatusUI('waiting');
+    this._requestPlayerProgress();
+    if (this.activeServerId === 'vidsrc') {
+      this._playerProbeTimer = setInterval(function() { self._requestPlayerProgress(); }, 2500);
+    }
+    this._estTimer = setInterval(function() { self._estimateTick(); }, 1000);
+    this._stuckTimer = setTimeout(function() {
+        if (self.track && !self.track.mode && !self.track.estActive) self.showPlayerStuckBanner();
+    }, 20000);
+};
+P._teardownTimers = function() {
+    if (this._estTimer) { clearInterval(this._estTimer); this._estTimer = null; }
+    if (this._stuckTimer) { clearTimeout(this._stuckTimer); this._stuckTimer = null; }
+    if (this._playerProbeTimer) { clearInterval(this._playerProbeTimer); this._playerProbeTimer = null; }
+};
+P.stopProgressTracking = function() {
+    this._flushContinue(false);
+    this._teardownTimers();
+    this.track = null;
+    this.hidePlayerStuckBanner();
+    this.progressBarContainer.classList.remove('visible');
+};
+
+// Only trust messages coming from the player iframe (or a frame nested inside it).
+P._isFromPlayer = function(source) {
+    var frameWin = this.videoIframe.contentWindow, w = source, guard = 0;
+    if (!source || !frameWin) return false;
+    try {
+        while (w && guard++ < 6) { if (w === frameWin) return true; if (w === w.parent) break; w = w.parent; }
+    } catch (e) {}
+    return false;
+};
+P._requestPlayerProgress = function() {
+  if (!this.track || !this.videoIframe.contentWindow) return;
+  var target = this.videoIframe.contentWindow;
+  // vidsrc is cross-origin, so this is the only safe way to ask an embed
+  // that supports postMessage for its current playback sample.
+  try {
+    target.postMessage({ type: 'GET_PROGRESS' }, '*');
+    target.postMessage({ type: 'PLAYER_API', action: 'getProgress' }, '*');
+    target.postMessage({ type: 'PLAYER_API', action: 'getCurrentTime' }, '*');
+  } catch (e) {}
+};
+P._onWindowMessage = function(ev) {
+    if (!this.track || !this._isFromPlayer(ev.source)) return;
+    var s = this._parsePlayerMessage(ev.data);
+    if (s) this._onPlayerSample(s);
+};
+
+// Returns {cur, dur, pct, season, episode} or null. Understands the shapes used by the common embed players.
+P._parsePlayerMessage = function(raw) {
+    var d = raw;
+    if (typeof d === 'string') { var c = d.charAt(0); if (c !== '{' && c !== '[') return null; try { d = JSON.parse(d); } catch (e) { return null; } }
+    if (!d || typeof d !== 'object') return null;
+    if (d.type === 'MEDIA_DATA') return null;             // stored watch history, not live playback
+    var evt = null, root = d;
+    if (d.type === 'PLAYER_EVENT' && d.data && typeof d.data === 'object') { root = d.data; evt = String(root.event || '').toLowerCase(); }
+    else if (typeof d.event === 'string') evt = d.event.toLowerCase();
+    var ctx = { season: pickInt(root, SEASON_KEYS), episode: pickInt(root, EPISODE_KEYS), id: pickNum(root, ID_KEYS), mtype: String(root.mediaType || root.media_type || root.type || '') };
+    if (ctx.id == null && /^(movie|tv|show)$/i.test(ctx.mtype)) ctx.id = numOf(root.id);   // {id, type:'movie'|'tv'} style payloads
+    var found = this._scanPlayback(root, ctx, 0);
+    if (!found && evt === 'ended') found = { cur: null, dur: null, pct: 1, season: ctx.season, episode: ctx.episode };
+    if (!found) return null;
+    if (evt === 'ended') found.pct = Math.max(found.pct, 0.99);
+    if (found.pct < 0.005 && found.cur == null) return null;
+    var m = this.activeMedia;
+    if (m) {
+        var idHere = found.id != null ? found.id : ctx.id;
+        if (idHere != null && String(Math.floor(idHere)) !== String(m.id)) return null;   // sample for a different title
+        var t = (ctx.mtype || '').toLowerCase();
+        if ((t === 'movie' && m.media_type === 'tv') || ((t === 'tv' || t === 'show') && m.media_type === 'movie')) return null;
+    }
+    return found;
+};
+P._scanPlayback = function(o, ctx, depth) {
+    var s = readPlayback(o);
+  if (s) { s.season = pickInt(o, SEASON_KEYS) || ctx.season; s.episode = pickInt(o, EPISODE_KEYS) || ctx.episode; s.id = pickNum(o, ID_KEYS) || ctx.id; return s; }
+    if (depth >= 3) return null;
+    var keys = Object.keys(o).slice(0, 30);
+    for (var i = 0; i < keys.length; i++) {
+        var v = o[keys[i]];
+        if (v && typeof v === 'object' && !Array.isArray(v)) {
+            var sub = { season: pickInt(v, SEASON_KEYS) || ctx.season, episode: pickInt(v, EPISODE_KEYS) || ctx.episode, id: ctx.id, mtype: ctx.mtype };
+            var r = this._scanPlayback(v, sub, depth + 1);
+            if (r) return r;
+        }
+    }
+    return null;
+};
+
+// A new episode is starting if the duration jumps (each episode has its own), or if we were near
+// the end and playback restarted from the beginning. Used when the player does not name the episode.
+P._looksLikeNewEpisode = function(t, s) {
+    if (s.cur == null || s.dur == null || !t.lastDur) return false;
+    if (t.lastDur > 60 && s.dur > 60 && Math.abs(s.dur - t.lastDur) > Math.max(20, t.lastDur * 0.03) && s.cur < 45) return true;
+    return t.lastPct >= 0.85 && s.cur < 30 && t.lastCur - s.cur > 120;
+};
+
+P._onPlayerSample = function(s) {
+    var t = this.track; if (!t) return;
+    if (t.type === 'tv') {
+        if (s.season > 0 && s.episode > 0) {
+            if (s.season !== t.season || s.episode !== t.episode) { this._trackEpisodeChanged(s.season, s.episode); t = this.track; }
+        } else if (this._looksLikeNewEpisode(t, s)) {
+            var nx = this._episodeAfter(t.season, t.episode);
+            if (nx) { this._trackEpisodeChanged(nx.season, nx.episode); t = this.track; }
+        }
+    }
+    if (t.mode !== 'message') { t.mode = 'message'; t.estActive = false; this.hidePlayerStuckBanner(); }
+    if (s.cur != null) t.lastCur = s.cur;
+    if (s.dur != null) t.lastDur = s.dur;
+    t.lastPct = s.pct;
+    this._renderProgress(false);
+    if (s.cur != null) this._handleContinueProgress(t);
+    if (s.pct >= WATCHED_AT) this._completeCurrent();
+};
+
+// The player moved on to another episode (its own NEXT button / autoplay): follow it.
+P._trackEpisodeChanged = function(season, episode) {
+    var t = this.track; if (!t) return;
+    t.season = season; t.episode = episode; t.title = '';
+    t.marked = this.isEpWatched(season, episode);
+    t.done = false; t.lastCur = 0; t.lastDur = 0; t.lastPct = 0; t.lastSaved = null; t.estElapsed = 0;
+    this.activeSeason = season; this.activeEpisode = episode;
+    if (this._lastIframeArgs) { this._lastIframeArgs.season = season; this._lastIframeArgs.episode = episode; }
+    this.progressBarFill.classList.remove('marked'); this.progressBarFill.style.width = '0%';
+    this.saveState();
+    this._syncEpisodeUI();
+    this.toast('Now watching S' + season + ' E' + episode, 'info');
+    if (this.wtRoomCode && this.wtIsHost) this.wtChangeEpisode(season, episode);
+};
+
+P._runtimeSeconds = function(t) {
+    var min = t.runtimeMin;
+    if (!min && t.type === 'tv') {
+        var d = this.currentSeriesDetails;
+        min = this.episodeRuntimes[t.season + '-' + t.episode] || (d && d.episode_run_time && d.episode_run_time[0]) || 45;
+    }
+    if (!min) min = this.movieRuntime || 100;
+    return min * 60;
+};
+
+// Fallback for players that never report progress.
+P._activateEstimate = function(auto) {
+    var t = this.track;
+    if (!t || t.mode === 'message' || !this.estimateEnabled || t.estActive) return;
+    t.estActive = true;
+    this.hidePlayerStuckBanner();
+    this._renderProgress(true);
+};
+P._estimateTick = function() {
+    var t = this.track;
+    if (!t || t.mode === 'message' || !t.estActive || !this.estimateEnabled) return;
+    if (document.hidden || !document.hasFocus()) return;
+    t.estElapsed += 1;
+    var total = this._runtimeSeconds(t);
+    t.lastCur = t.estElapsed; t.lastDur = total; t.lastPct = Math.min(t.estElapsed / total, 1);
+    this._renderProgress(true);
+    this._handleContinueProgress(t);
+    if (t.lastPct >= WATCHED_AT) this._completeCurrent();
+};
+P.toggleEstimate = function() {
+    this.estimateEnabled = !this.estimateEnabled;
+    localStorage.setItem('cinestream_estimate', this.estimateEnabled ? 'true' : 'false');
+    if (this.track && this.track.mode !== 'message') { this.track.estActive = false; this.updateAutoMarkStatusUI(this.track.done ? 'done' : 'waiting'); }
+    this.toast('Estimated tracking ' + (this.estimateEnabled ? 'on' : 'off'), 'info');
+};
+
+P._renderProgress = function(est) {
+    var t = this.track; if (!t) return;
+    this.progressBarFill.style.width = (t.lastPct * 100).toFixed(1) + '%';
+    var time = t.lastDur > 0 ? DOT + fmtTime(t.lastCur) + ' / ' + (est ? '~' : '') + fmtTime(t.lastDur) : '';
+    var toggle = est ? ' <button class="link-btn" data-action="est-toggle">turn off</button>' : '';
+    if (t.done) this.autoMarkStatus.innerHTML = '<div class="auto-mark-status done"><div class="dot"></div> Marked as watched' + time + toggle + '</div>';
+    else this.autoMarkStatus.innerHTML = '<div class="auto-mark-status ' + (est ? 'timer-mode' : 'active') + '"><div class="dot"></div> ' + (est ? 'Estimated ' : 'Tracking ') +
+        '<span class="progress-pct">' + Math.round(t.lastPct * 100) + '%</span>' + time + (t.marked ? DOT + 'already watched' : '') + toggle + '</div>';
+};
+P.updateAutoMarkStatusUI = function(mode) {
+    if (!mode) { this.autoMarkStatus.innerHTML = ''; return; }
+    if (mode === 'waiting') {
+        this.autoMarkStatus.innerHTML = '<div class="auto-mark-status waiting"><div class="dot"></div> Waiting for playback...' +
+            (this.estimateEnabled ? ' <button class="link-btn" data-action="est-start">Player not reporting? Estimate progress</button>'
+                                  : ' <button class="link-btn" data-action="est-toggle">turn on estimates</button>') + '</div>';
+    } else if (mode === 'done') {
+        this.autoMarkStatus.innerHTML = '<div class="auto-mark-status done"><div class="dot"></div> Marked as watched</div>';
+    }
+};
+
+// 80% reached: mark watched, then point Continue Watching at what comes next.
+P._completeCurrent = function() {
+    var t = this.track; if (!t || t.done) return;
+    t.done = true;
+    this.progressBarFill.classList.add('marked');
+    if (!t.marked) {
+        t.marked = true;
+        var title = t.title || this.episodeTitles[t.season + '-' + t.episode] || '';
+        if (t.type === 'tv') this.autoMarkEpisode(t.tmdbId, t.season, t.episode, title);
+        else this.autoMarkMovie(t.tmdbId, this.activeMedia ? this.activeMedia.title : title);
+    }
+    this._renderProgress(t.mode !== 'message');
+    if (t.type === 'tv') {
+        var nx = this._episodeAfter(t.season, t.episode);
+        if (nx) this.updateContinueWatching(nx.season, nx.episode, 0, 0);
+        else this.removeContinueItem(t.tmdbId, 'tv');
+    } else this.removeContinueItem(t.tmdbId, 'movie');
+};
+
+// Saves the position once you are >= 1 min in (and not yet at 80%), throttled to every ~15 s.
+P._handleContinueProgress = function(t) {
+    if (!this.user || !this.activeMedia || t.done || t.lastPct >= WATCHED_AT || t.lastCur < CONTINUE_MIN_SECONDS) return;
+    if (t.lastSaved != null && Math.abs(t.lastCur - t.lastSaved) < 15) return;
+    this._saveContinueNow(t, false);
+};
+P._saveContinueNow = function(t, keepalive) {
+    t.lastSaved = t.lastCur;
+    this.updateContinueWatching(t.type === 'tv' ? t.season : null, t.type === 'tv' ? t.episode : null, t.lastCur, t.lastDur, keepalive);
+};
+P._flushContinue = function(keepalive) {
+    var t = this.track;
+    if (!t || !this.user || t.done || t.lastPct >= WATCHED_AT || t.lastCur < CONTINUE_MIN_SECONDS) return;
+    if (t.lastSaved != null && Math.abs(t.lastCur - t.lastSaved) < 3) return;
+    this._saveContinueNow(t, keepalive);
+};
+
+/* =====================================================================
+   WATCH TOGETHER
+   ===================================================================== */
+P.updateWTButton = function() {
+    if (!this.activeMedia || this.wtRoomCode) { this.wtButtonArea.innerHTML = ''; return; }
+    this.wtButtonArea.innerHTML = '<button class="wt-btn" onclick="' + (this.user ? 'app.showWTModal()' : "app.showAuthModal('login')") + '">\uD83C\uDF10 Watch Together</button>';
+};
+P.showWTModal = function() {
+    if (!this.user) { this.showAuthModal('login'); return; }
+    ['wt-join-section', 'wt-created-section'].forEach(function(id) { document.getElementById(id).classList.add('hidden'); });
+    document.getElementById('wt-create-section').classList.remove('hidden');
+    document.getElementById('wt-create-error').textContent = ''; document.getElementById('wt-join-error').textContent = '';
+    document.getElementById('wt-join-code').value = '';
+    this.switchWTTab('create');
+    this.wtModal.classList.add('open');
+};
+P.hideWTModal = function() { this.wtModal.classList.remove('open'); };
+P.switchWTTab = function(tab) {
+    document.getElementById('wt-tab-create').classList.toggle('active', tab === 'create');
+    document.getElementById('wt-tab-join').classList.toggle('active', tab === 'join');
+    document.getElementById('wt-create-section').classList.toggle('hidden', tab !== 'create');
+    document.getElementById('wt-join-section').classList.toggle('hidden', tab !== 'join');
+    document.getElementById('wt-created-section').classList.add('hidden');
+};
+P.createWatchRoom = function() {
+    if (!this.user || !this.activeMedia) return;
+    var self = this, btn = document.getElementById('wt-create-btn');
+    btn.disabled = true; btn.textContent = 'Creating...';
+    this.api('/api/watchtogether/create', { method: 'POST', body: JSON.stringify({ mediaType: this.activeMedia.media_type, tmdbId: this.activeMedia.id, title: this.activeMedia.title || this.activeMedia.name, season: this.activeSeason, episode: this.activeEpisode }) }).then(function(d) {
+        btn.disabled = false; btn.textContent = 'Create Room';
+        if (d && d.success) {
+            self.wtRoomCode = d.code; self.wtIsHost = true; self.wtLastState = 'lobby'; self.wtLastSeason = self.activeSeason; self.wtLastEpisode = self.activeEpisode;
+            document.getElementById('wt-share-link').value = SHARE_BASE + '/?watchtogether=' + d.code;
+            document.getElementById('wt-created-code').textContent = d.code;
+            document.getElementById('wt-create-section').classList.add('hidden');
+            document.getElementById('wt-join-section').classList.add('hidden');
+            document.getElementById('wt-created-section').classList.remove('hidden');
+            self.updateWTButton(); self.updateWTPanel(); self.startWTPolling();
+            self.toast('Watch room created!', 'success');
+        } else document.getElementById('wt-create-error').textContent = (d && d.error) || 'Failed to create room.';
+    });
+};
+P.joinWatchRoomFromModal = function() {
+    var code = document.getElementById('wt-join-code').value.trim().toUpperCase();
+    if (code.length !== 6) { document.getElementById('wt-join-error').textContent = 'Please enter a valid 6-character code.'; return; }
+    this.hideWTModal(); this.handleWTJoinFromURL(code);
+};
+P.handleWTJoinFromURL = function(code) {
+    var self = this;
+    if (!this.user) { this.wtPendingJoin = code; this.showAuthModal('login'); return; }
+    this.toast('Joining room ' + code + '...', 'info');
+    this.api('/api/watchtogether/' + code).then(function(d) {
+        if (!d || !d.success) { self.toast('Room not found or expired', 'error'); self.loadTrending(1); return; }
+        var room = d.room;
+        self.openMedia({ id: room.tmdbId, media_type: room.mediaType, title: room.title, name: room.title, poster_path: null }, room.season, room.episode, false, true);
+        self.api('/api/watchtogether/' + code + '/join', { method: 'POST', body: JSON.stringify({}) }).then(function(jd) {
+            if (jd && jd.success) {
+                self.wtRoomCode = code; self.wtIsHost = false; self.wtLastState = room.state; self.wtLastSeason = room.season; self.wtLastEpisode = room.episode;
+                self.updateWTButton(); self.updateWTPanel(); self.startWTPolling();
+                self.toast('Joined watch room!', 'success');
+                if (room.state === 'paused') { self.wtPauseOverlay.classList.remove('hidden'); self.wtPauseHostName.textContent = room.hostUsername; }
+            } else self.toast('Failed to join room', 'error');
+        });
+    });
+};
+P.startWTPolling = function() {
+    this.stopWTPolling();
+    var self = this;
+    this.wtPollTimer = setInterval(function() {
+        if (!self.wtRoomCode) return;
+        self.api('/api/watchtogether/' + self.wtRoomCode).then(function(d) {
+            if (!d || !d.success) { self.toast('The watch room has been closed', 'info'); self.cleanupWT(); return; }
+            self.handleWTPollUpdate(d);
+        });
+    }, 2000);
+    this.wtHeartbeatTimer = setInterval(function() {
+        if (self.wtRoomCode) self.api('/api/watchtogether/' + self.wtRoomCode + '/heartbeat', { method: 'POST', body: JSON.stringify({}) });
+    }, 5000);
+};
+P.stopWTPolling = function() {
+    if (this.wtPollTimer) { clearInterval(this.wtPollTimer); this.wtPollTimer = null; }
+    if (this.wtHeartbeatTimer) { clearInterval(this.wtHeartbeatTimer); this.wtHeartbeatTimer = null; }
+};
+P.handleWTPollUpdate = function(data) {
+    var self = this, room = data.room, participants = data.participants;
+    this.wtRoomData = data;
+    if (!participants || !participants.length) { this.toast('The watch room has been closed', 'info'); this.cleanupWT(); return; }
+    if (!participants.some(function(p) { return self.user && p.userId === self.user.id; })) { this.toast('You were removed from the watch room', 'info'); this.cleanupWT(); return; }
+    this.wtIsHost = participants.some(function(p) { return self.user && p.userId === self.user.id && p.isHost; });
+
+    var prevState = this.wtLastState, newState = room.state;
+    if (prevState !== newState) {
+        if (prevState === 'lobby' && newState === 'watching') {
+            this.activeSeason = room.season; this.activeEpisode = room.episode;
+            this._setIframeSrc(room.mediaType, room.tmdbId, room.season, room.episode);
+            this.toast('Watch session started!', 'success');
+            this.startProgressTracking(room.tmdbId, room.mediaType, room.mediaType === 'tv' ? room.season : null, room.mediaType === 'tv' ? room.episode : null, room.title, 0);
+            this._syncEpisodeUI();
+        } else if (newState === 'paused') {
+            this.wtPauseOverlay.classList.remove('hidden'); this.wtPauseHostName.textContent = room.hostUsername;
+            this.toast('Paused by ' + room.hostUsername, 'info');
+        } else if (prevState === 'paused' && newState === 'watching') {
+            this.wtPauseOverlay.classList.add('hidden');
+            this.toast('Resumed by ' + room.hostUsername, 'success');
+        }
+    }
+    if (room.mediaType === 'tv' && (this.wtLastSeason !== room.season || this.wtLastEpisode !== room.episode) && (prevState !== 'lobby' || newState !== 'lobby')) {
+        this.activeSeason = room.season; this.activeEpisode = room.episode;
+        this._setIframeSrc('tv', room.tmdbId, room.season, room.episode);
+        this.startProgressTracking(room.tmdbId, 'tv', room.season, room.episode, '', 0);
+        this._syncEpisodeUI(); this.saveState();
+        if (!this.wtIsHost) this.toast('Switched to S' + room.season + ' E' + room.episode, 'info');
+    }
+    this.wtLastState = newState; this.wtLastSeason = room.season; this.wtLastEpisode = room.episode;
+    this.updateWTPanel();
+};
+P.updateWTPanel = function() {
+    if (!this.wtRoomCode || !this.wtRoomData) { this.wtPanelArea.innerHTML = ''; return; }
+    var room = this.wtRoomData.room, participants = this.wtRoomData.participants;
+    var labels = { lobby: 'Waiting in Lobby', watching: 'Watching', paused: 'Paused' };
+    var url = SHARE_BASE + '/?watchtogether=' + this.wtRoomCode;
+    var ph = '<div class="wt-section-label">Participants (' + participants.length + ')</div><div class="wt-participants">';
+    participants.forEach(function(p) {
+        ph += '<div class="wt-participant' + (p.isHost ? ' host' : '') + '"><div class="wt-avatar">' + esc(p.username.charAt(0).toUpperCase()) + '</div><span>' + esc(p.username) + '</span>' + (p.isHost ? '<span class="wt-host-badge">HOST</span>' : '') + '</div>';
+    });
+    ph += '</div>';
+    var c = '<div class="wt-section-label">Controls</div><div class="wt-controls">';
+    if (this.wtIsHost) {
+        if (room.state === 'lobby') c += '<button class="wt-ctrl-btn start" onclick="app.wtStart()">\u25B6 Start Watching</button>';
+        else if (room.state === 'watching') c += '<button class="wt-ctrl-btn pause" onclick="app.wtPause()">\u23F8 Pause</button>';
+        else if (room.state === 'paused') c += '<button class="wt-ctrl-btn resume" onclick="app.wtResume()">\u25B6 Resume</button>';
+    } else if (room.state === 'lobby') c += '<span style="color:var(--text-muted);font-size:13px;">Waiting for host to start...</span>';
+    else if (room.state === 'paused') c += '<span style="color:var(--text-muted);font-size:13px;">Paused by host</span>';
+    c += '<button class="wt-ctrl-btn leave" onclick="app.leaveWTRoom()">Leave Room</button></div>';
+    this.wtPanelArea.innerHTML = '<div class="wt-panel"><div class="wt-panel-header"><div class="wt-panel-title"><div class="wt-live-dot"></div> Watch Together</div><div class="wt-panel-code">' + this.wtRoomCode + '</div></div>' +
+        '<div class="wt-state-badge ' + room.state + '"><div class="wt-state-dot"></div> ' + (labels[room.state] || room.state) + '</div>' +
+        '<div class="wt-share-row"><input type="text" class="wt-share-input" value="' + url + '" readonly onclick="this.select()"><button class="wt-copy-btn" onclick="app.copyWTLink()">Copy</button></div>' +
+        ph + (room.mediaType === 'tv' ? '<div style="font-size:13px;color:var(--text-muted);margin-bottom:10px;">Currently: Season ' + room.season + ', Episode ' + room.episode + '</div>' : '') + c + '</div>';
+};
+P.wtStart = function() {
+    if (!this.wtRoomCode || !this.wtIsHost) return;
+    var self = this;
+    this.api('/api/watchtogether/' + this.wtRoomCode + '/start', { method: 'POST', body: JSON.stringify({}) }).then(function(d) {
+        if (!d || !d.success) return;
+        var m = self.activeMedia;
+        self.wtLastState = 'watching';
+        self._setIframeSrc(m.media_type, m.id, self.activeSeason, self.activeEpisode);
+        self.startProgressTracking(m.id, m.media_type, m.media_type === 'tv' ? self.activeSeason : null, m.media_type === 'tv' ? self.activeEpisode : null, m.title, 0);
+        self.toast('Watch session started!', 'success');
+    });
+};
+P.wtPause = function() { if (this.wtRoomCode && this.wtIsHost) this.api('/api/watchtogether/' + this.wtRoomCode + '/pause', { method: 'POST', body: JSON.stringify({}) }); };
+P.wtResume = function() { if (this.wtRoomCode && this.wtIsHost) this.api('/api/watchtogether/' + this.wtRoomCode + '/resume', { method: 'POST', body: JSON.stringify({}) }); };
+P.wtChangeEpisode = function(season, episode) {
+    if (!this.wtRoomCode || !this.wtIsHost) return;
+    // remember it locally so our own poll does not reload the host's player when it echoes the change back
+    this.wtLastSeason = season; this.wtLastEpisode = episode;
+    this.api('/api/watchtogether/' + this.wtRoomCode + '/episode', { method: 'POST', body: JSON.stringify({ season: season, episode: episode }) });
+};
+P.leaveWTRoom = function(silent) {
+    if (!this.wtRoomCode) return;
+    this.api('/api/watchtogether/' + this.wtRoomCode + '/leave', { method: 'POST', body: JSON.stringify({}) });
+    this.cleanupWT();
+    if (!silent) this.toast('Left the watch room', 'info');
+};
+P.cleanupWT = function() {
+    this.wtRoomCode = null; this.wtIsHost = false; this.wtRoomData = null; this.wtLastState = null; this.wtLastSeason = null; this.wtLastEpisode = null;
+    this.stopWTPolling();
+    this.wtPauseOverlay.classList.add('hidden');
+    this.wtPanelArea.innerHTML = '';
+    this.updateWTButton();
+};
+P.copyWTLink = function() {
+    var input = document.getElementById('wt-share-link');
+    if (!input || !input.offsetParent) input = this.wtPanelArea.querySelector('.wt-share-input') || input;
+    if (!input) return;
+    input.select();
+    var self = this;
+    if (navigator.clipboard) navigator.clipboard.writeText(input.value).then(function() { self.toast('Link copied to clipboard!', 'success'); });
+    else { document.execCommand('copy'); this.toast('Link copied to clipboard!', 'success'); }
+};
+
+var app = new CineStreamApp();
+</script>
+</body>
+</html>

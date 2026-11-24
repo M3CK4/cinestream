@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+*.key
+src-tauri/target/
+ui/config.js
