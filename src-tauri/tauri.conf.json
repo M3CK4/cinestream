@@ -12,7 +12,8 @@
         "label": "main",
         "title": "CineStream",
         "width": 1280,
-        "height": 800
+        "height": 800,
+        "decorations": false
       }
     ],
     "security": {
@@ -32,7 +33,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "REPLACE_WITH_TAURI_SIGNER_PUBLIC_KEY",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY3NDM0NzBEMTc2MjdENkMKUldSc2ZXSVhEVWREWitOVnRZS3g2NWxZVHdHa0RlTW43bXFHWlBMVXFWN1QyTC8vYWppZlRiRm0K",
       "requireSignedVersion": true,
       "endpoints": [
         "https://github.com/M3CK4/cinestream/releases/latest/download/latest.json"

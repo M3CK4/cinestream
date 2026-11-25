@@ -308,6 +308,18 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
 .spinner{display:inline-block;width:18px;height:18px;border:2px solid var(--border-color);border-top-color:var(--accent-color);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle}
 @keyframes spin{to{transform:rotate(360deg)}}
 #restore-overlay{position:fixed;inset:0;background:var(--bg-main);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;z-index:9999}
+.window-chrome{display:none;position:fixed;inset:0 0 auto;height:44px;z-index:1001;pointer-events:none}
+.window-chrome-trigger{position:absolute;inset:0 0 auto;height:6px;pointer-events:auto}
+.window-chrome-controls{position:absolute;inset:0 0 auto;height:42px;display:flex;align-items:stretch;background:linear-gradient(to top,rgba(0,0,0,0),rgba(0,0,0,.76));transform:translateY(-100%);opacity:0;visibility:hidden;pointer-events:none;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s ease,visibility 0s linear .2s}
+.window-chrome:hover .window-chrome-controls,.window-chrome:focus-within .window-chrome-controls{transform:translateY(0);opacity:1;visibility:visible;pointer-events:auto;animation:window-chrome-slide-in .22s cubic-bezier(.2,.8,.2,1) both;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s ease}
+@keyframes window-chrome-slide-in{from{transform:translateY(-100%);opacity:0}to{transform:translateY(0);opacity:1}}
+.window-chrome-drag{flex:1;min-width:0}
+.window-control{width:46px;height:42px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--text-main);cursor:pointer;transition:background-color .15s ease,color .15s ease,transform .15s ease}
+.window-control:hover{background:rgba(255,255,255,.12);transform:scale(1.06)}
+.window-control:active{transform:scale(.94)}
+.window-control svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.window-control.close:hover{background:#e81123}
+@media (hover:hover) and (pointer:fine){body.tauri-desktop .window-chrome{display:block}}
 .toast-container{position:fixed;bottom:24px;right:24px;z-index:2000;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 .toast{padding:12px 20px;border-radius:8px;font-size:14px;background:var(--bg-card);border:1px solid var(--border-color);color:var(--text-main);box-shadow:0 4px 16px rgba(0,0,0,.4);transform:translateX(120%);transition:transform .3s ease;max-width:320px}
 .toast.show{transform:translateX(0)}
@@ -372,6 +384,22 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
 </head>
 <body>
 
+<div class="window-chrome" aria-label="Window controls">
+    <div class="window-chrome-trigger" aria-hidden="true"></div>
+    <div class="window-chrome-controls">
+        <div class="window-chrome-drag" data-tauri-drag-region></div>
+        <button class="window-control minimize" id="window-minimize" title="Minimize" aria-label="Minimize">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8.5h8"/></svg>
+        </button>
+        <button class="window-control maximize" id="window-maximize" title="Maximize or restore" aria-label="Maximize or restore">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7"/></svg>
+        </button>
+        <button class="window-control close" id="window-close" title="Close" aria-label="Close">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 3 6 6M9 3 3 9"/></svg>
+        </button>
+    </div>
+</div>
+
 <div id="restore-overlay" class="hidden">
     <div class="spinner" style="width:36px;height:36px;border-width:3px;"></div>
     <span style="color:var(--text-muted)">Restoring your session...</span>
@@ -389,7 +417,6 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
         </div>
     </div>
     <div class="nav-actions">
-      <button class="icon-nav-btn" id="fullscreen-btn" title="Fullscreen mode (F11)" aria-label="Fullscreen mode">&#9974;</button>
       <button class="icon-nav-btn" id="library-btn" title="My Library" aria-label="My Library">&#128218;</button>
       <button class="icon-nav-btn random-btn" id="random-btn" title="Random movie or series" aria-label="Random movie or series">&#9856;</button>
       <div class="auth-buttons" id="auth-buttons">
@@ -803,8 +830,6 @@ P.initListeners = function() {
 P.initFullscreen = function() {
     var self = this;
     this._fsOn = false; this._fsNative = false;
-    var btn = document.getElementById('fullscreen-btn');
-    if (btn) btn.addEventListener('click', function() { self.toggleFullscreenMode(); });
     document.addEventListener('fullscreenchange', function() {
         // left browser fullscreen with Esc -> sync state
         if (!document.fullscreenElement && self._fsNative === 'browser' && self._fsOn) self.toggleFullscreenMode(false);
@@ -813,8 +838,6 @@ P.initFullscreen = function() {
 P.toggleFullscreenMode = function(force) {
     var on = typeof force === 'boolean' ? force : !this._fsOn;
     this._fsOn = on;
-    var btn = document.getElementById('fullscreen-btn');
-    if (btn) btn.classList.toggle('active', on);
     this._setNativeFullscreen(on);
 };
 P._setNativeFullscreen = function(on) {
@@ -835,7 +858,34 @@ P._setNativeFullscreen = function(on) {
     browserFallback();
 };
 
+P.initWindowChrome = function() {
+    var tauri = window.__TAURI__;
+    if (!tauri || !tauri.window || !tauri.window.getCurrentWindow) return;
+
+    var currentWindow = tauri.window.getCurrentWindow();
+    var controls = [
+        ['window-minimize', currentWindow.minimize],
+        ['window-maximize', currentWindow.toggleMaximize],
+        ['window-close', currentWindow.close]
+    ];
+    if (controls.some(function(control) { return typeof control[1] !== 'function'; })) {
+        console.error('CineStream window controls are unavailable.');
+        return;
+    }
+
+    controls.forEach(function(control) {
+        var button = document.getElementById(control[0]);
+        button.addEventListener('click', function() {
+            control[1].call(currentWindow).catch(function(error) {
+                console.error('CineStream window action failed:', error);
+            });
+        });
+    });
+    document.body.classList.add('tauri-desktop');
+};
+
 P.init = function() {
+    this.initWindowChrome();
     this.initFullscreen();
     var self = this;
     var wtParam = new URLSearchParams(window.location.search).get('watchtogether');
