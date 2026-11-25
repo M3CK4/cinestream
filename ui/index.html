@@ -672,6 +672,7 @@ function CineStreamApp() {
     this.libraryItems = [];
     this.librarySet = {};
     this.libraryLoaded = false;
+    this.libraryAvailability = {};
 
     // watch
     this.episodeRuntimes = {};
@@ -1186,10 +1187,52 @@ P.openLibraryView = function() {
     this.paginationTop.innerHTML = ''; this.paginationBottom.innerHTML = '';
     this.trendingGrid.innerHTML = '<div class="loading-episodes"><div class="spinner"></div> Loading your library...</div>';
     var self = this;
-    this.loadLibrary().then(function() { self.renderTrending(); });
+    this.loadLibrary().then(function() {
+        return self._loadLibraryAvailability();
+    }).then(function() {
+        if (self.currentView === 'library') self.renderTrending();
+    });
 };
 
 /* ---------------- Home / trending (25 per page = 5x5) ---------------- */
+P._isReleasedDate = function(date) {
+    return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= new Date().toISOString().substring(0, 10);
+};
+P._hasPlayableLink = function(type, id, season, episode) {
+    if (!Number.isInteger(id) || id <= 0) return false;
+    return VIDEO_SERVERS.some(function(server) {
+        var url = server.buildUrl(type, id, season, episode);
+        return typeof url === 'string' && /^https?:\/\//i.test(url);
+    });
+};
+P._isPlayableTitle = function(item) {
+    if (!item || (item.media_type !== 'movie' && item.media_type !== 'tv')) return false;
+    var date = item.media_type === 'tv' ? item.first_air_date : item.release_date;
+    return this._isReleasedDate(date) && this._hasPlayableLink(item.media_type, item.id, 1, 1);
+};
+P._loadLibraryAvailability = function() {
+    var self = this, failed = 0;
+    return Promise.all(this.libraryItems.map(function(item) {
+        return self.tmdb('/' + item.mediaType + '/' + item.tmdbId + '?language=en-US').then(function(details) {
+            if (!details || !details.id) { failed++; return null; }
+            return {
+                id: item.tmdbId,
+                media_type: item.mediaType,
+                title: item.title,
+                name: item.title,
+                poster_path: item.posterPath,
+                release_date: details.release_date,
+                first_air_date: details.first_air_date
+            };
+        });
+    })).then(function(items) {
+        self.libraryAvailability = {};
+        items.forEach(function(item) {
+            if (item) self.libraryAvailability[self.libraryKey(item.media_type, item.id)] = item;
+        });
+        if (failed) self.toast('Could not verify release dates for ' + failed + ' library title' + (failed === 1 ? '' : 's') + '.', 'error');
+    });
+};
 P._isWatchedItem = function(m) { return !!this.watchedSet[mediaKey(m)]; };
 P._genreMatches = function(m) {
   if (this.genreFilter === 'all') return true;
@@ -1204,13 +1247,13 @@ P._visibleTrending = function() {
     var self = this;
     if (this.currentView === 'library') {
         return this.libraryItems.map(function(it) {
-            return { id: it.tmdbId, media_type: it.mediaType, title: it.title, name: it.title, poster_path: it.posterPath };
-        }).filter(function(m) { return !!m.poster_path; });
+            return self.libraryAvailability[self.libraryKey(it.mediaType, it.tmdbId)];
+        }).filter(function(m) { return !!m && !!m.poster_path && self._isPlayableTitle(m); });
     }
   return this.trendingFlat.filter(function(m) {
     var typeMatches = self.mediaTypeFilter === 'all' || m.media_type === self.mediaTypeFilter;
     var genreMatches = self._genreMatches(m);
-    return typeMatches && genreMatches && (self.showWatched || !self._isWatchedItem(m));
+    return self._isPlayableTitle(m) && typeMatches && genreMatches && (self.showWatched || !self._isWatchedItem(m));
   });
 };
 P._trendingExhausted = function() { return this.currentView === 'library' || (this.trendingTotalPages != null && this.trendingNextPage > this.trendingTotalPages); };
@@ -1233,7 +1276,7 @@ P._fillTrending = function(page) {
         self.trendingTotalPages = Math.min(r.total_pages || TRENDING_MAX_TMDB_PAGES, TRENDING_MAX_TMDB_PAGES);
         var have = {}; self.trendingFlat.forEach(function(m) { have[mediaKey(m)] = 1; });
         r.results.forEach(function(m) {
-            if ((m.media_type === 'movie' || m.media_type === 'tv') && m.poster_path && !have[mediaKey(m)]) self.trendingFlat.push(m);
+            if (m.poster_path && self._isPlayableTitle(m) && !have[mediaKey(m)]) self.trendingFlat.push(m);
         });
         self.trendingNextPage++;
         return self._fillTrending(page);
@@ -1302,7 +1345,7 @@ P.renderTrending = function() {
             (inLib && !isLib ? '<div class="card-badge lib" title="In your library">&#128218;</div>' : '') + '</div>' +
             '<div class="media-card-info"><div class="media-card-title">' + esc(title) + '</div><div class="media-card-meta">' + esc(meta) + '</div></div></div>';
     });
-    if (!slice.length) html = '<p class="empty-note">' + (isLib ? 'Your library is empty. Add movies or series from their preview panel or watch page.' : (this.trendingFlat.length ? 'Nothing left to show here. Turn on \u201CShow Watched\u201D to see everything.' : 'No results found.')) + '</p>';
+    if (!slice.length) html = '<p class="empty-note">' + (isLib ? 'Your library is empty or has no released titles with playable links.' : (this.trendingFlat.length ? 'Nothing left to show here. Turn on \u201CShow Watched\u201D to see everything.' : 'No available titles found.')) + '</p>';
     this.trendingGrid.innerHTML = html;
     if (this.previewSelection) this._highlightPreviewCard();
     if (!isLib) this._scheduleHD(slice);
@@ -1483,9 +1526,10 @@ P.showRandomModal = function() {
       return;
     }
     var candidates = data.results.filter(function(item) {
-      return item.id && item.poster_path && (!self.randomItem || item.id !== self.randomItem.id || type !== self.randomItem.media_type);
+      item.media_type = type;
+      return item.id && item.poster_path && self._isPlayableTitle(item) && (!self.randomItem || item.id !== self.randomItem.id || type !== self.randomItem.media_type);
     });
-    if (!candidates.length) candidates = data.results.filter(function(item) { return item.id && item.poster_path; });
+    if (!candidates.length) candidates = data.results.filter(function(item) { return item.id && item.poster_path && self._isPlayableTitle(item); });
     if (!candidates.length) {
       self.randomContent.innerHTML = '<div class="random-loading">No random title found. Try again.</div>';
       return;
@@ -1535,7 +1579,11 @@ P.executeSearch = function(query) {
             self.searchResults.innerHTML = '<div style="padding:16px;color:var(--text-muted);text-align:center;">No results found.</div>';
             self.searchDropdown.style.display = 'block'; return;
         }
-        var items = data.results.filter(function(m) { return (m.media_type === 'movie' || m.media_type === 'tv') && m.poster_path; }).slice(0, 8);
+        var items = data.results.filter(function(m) { return m.poster_path && self._isPlayableTitle(m); }).slice(0, 8);
+        if (!items.length) {
+            self.searchResults.innerHTML = '<div style="padding:16px;color:var(--text-muted);text-align:center;">No released titles found.</div>';
+            self.searchDropdown.style.display = 'block'; return;
+        }
         var html = '';
         items.forEach(function(m) {
             var year = (m.release_date || m.first_air_date || '').substring(0, 4);
@@ -1689,7 +1737,9 @@ P.loadSeasonEpisodes = function(tvId) {
         if (season !== self.viewSeason) return;          // user switched again meanwhile
         if (!sd || !sd.episodes) { epList.innerHTML = '<p style="color:var(--text-muted);padding:20px;">Failed to load episodes.</p>'; return; }
         var html = '';
-        sd.episodes.filter(function(e) { return e.episode_type !== 'clip'; }).forEach(function(ep) {
+        sd.episodes.filter(function(e) {
+            return e.episode_type !== 'clip' && self._isReleasedDate(e.air_date) && self._hasPlayableLink('tv', tvId, season, e.episode_number);
+        }).forEach(function(ep) {
             var key = season + '-' + ep.episode_number, name = ep.name || 'Episode ' + ep.episode_number, w = self.isEpWatched(season, ep.episode_number);
             if (ep.runtime) self.episodeRuntimes[key] = ep.runtime;
             self.episodeTitles[key] = name;
