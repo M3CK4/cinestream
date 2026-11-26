@@ -81,20 +81,23 @@ cargo tauri dev                                 # desktop window
 
 ## External captions
 
-Open a movie or series and choose **Download Captions**. Get an API key from
-<https://www.opensubtitles.com/en/consumers> and save it locally on this device.
+Open a movie or series and use **Download Captions** beside the server buttons.
+Sign in, then add your own OpenSubtitles API key from
+<https://www.opensubtitles.com/en/consumers> in the profile menu. The key is
+saved locally for the signed-in profile in this browser; it is not uploaded to
+CineStream.
 Select a language (Macedonian is selected by default), then search the current
 movie/episode or add captions for all released episodes. Series episodes are
 processed one at a time and stop if the account's download limit is reached.
 
 The app requests WebVTT download links from OpenSubtitles, verifies that each
 response contains valid timed VTT or SRT captions, then passes the file to
-**Server 3 (Captions)** using Vidlink's `sub_file` and `sub_label` parameters.
+**Server 1** using Vidlink's `sub_file` and `sub_label` parameters.
 SRT and VTT served as `text/plain` are passed through for testing, though Vidlink
 may require VTT with a `text/vtt` content type. The app cannot change the
 provider's response headers. Links are cached locally for 150 minutes to avoid
 repeat downloads. Availability and download limits depend on the OpenSubtitles
-account and subtitle uploads. Server 1 and Server 2 remain unchanged.
+account and subtitle uploads. Server 2 remains unchanged.
 
 ## 5. Android
 

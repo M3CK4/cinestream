@@ -41,12 +41,21 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
 .user-menu-btn{display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:4px;cursor:pointer;background:var(--bg-main);border:1px solid var(--border-color);color:var(--text-main);font-size:14px;white-space:nowrap;max-width:180px}
 .user-menu-btn #username-display{overflow:hidden;text-overflow:ellipsis}
 .user-menu-btn:hover{border-color:var(--accent-color)}
-.user-dropdown{position:absolute;top:calc(100% + 6px);right:0;width:160px;background:var(--bg-card);border:1px solid var(--border-color);border-radius:8px;overflow:hidden;display:none;z-index:200;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.user-dropdown{position:absolute;top:calc(100% + 6px);right:0;width:300px;max-width:calc(100vw - 20px);background:var(--bg-card);border:1px solid var(--border-color);border-radius:8px;overflow:hidden;display:none;z-index:200;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 .user-dropdown.open{display:block}
 .user-dropdown-item{padding:12px 16px;cursor:pointer;font-size:14px;color:var(--text-main);transition:background .2s}
 .user-dropdown-item:hover{background:var(--bg-hover)}
 .user-dropdown-item.danger{color:var(--accent-color)}
-.caption-settings-note{color:var(--text-muted);font-size:13px;line-height:1.5;margin:0 0 16px}
+.caption-profile-settings{padding:14px 16px;border-bottom:1px solid var(--border-color)}
+.caption-profile-title{font-size:14px;font-weight:700;margin-bottom:6px}
+.caption-profile-hint,.caption-profile-status{font-size:12px;line-height:1.45;color:var(--text-muted)}
+.caption-profile-settings .auth-input{font-size:13px;padding:9px 10px;margin:10px 0 8px}
+.caption-profile-actions{display:flex;gap:8px}
+.caption-profile-actions button{flex:1;padding:8px 10px;border-radius:5px;border:1px solid var(--border-color);background:var(--bg-hover);color:var(--text-main);font-size:12px;font-weight:600;cursor:pointer}
+.caption-profile-actions button:hover:not(:disabled){border-color:var(--accent-color)}
+.caption-profile-actions button:disabled{opacity:.45;cursor:not-allowed}
+.caption-profile-actions .caption-profile-save{background:var(--accent-color);border-color:var(--accent-color);color:#fff}
+.caption-profile-status{margin-top:8px}
 .caption-results{display:flex;flex-direction:column;gap:8px;margin-top:12px;max-height:260px;overflow:auto}
 .caption-result{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;background:var(--bg-main);border:1px solid var(--border-color);border-radius:6px}
 .caption-result-info{min-width:0;font-size:12px;color:var(--text-muted);overflow-wrap:anywhere}
@@ -199,11 +208,22 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
 .watch-details p{color:var(--text-muted);line-height:1.5;margin-bottom:16px;font-size:14px}
 .watch-actions-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px}
 
-.server-selector{display:flex;align-items:center;gap:8px;margin-top:12px;overflow-x:auto;padding-bottom:2px}
-.server-selector .server-label{font-size:12px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-right:4px;flex-shrink:0}
+.server-selector{display:flex;align-items:center;gap:8px;margin-top:12px;padding-bottom:2px;position:relative;z-index:20;flex-wrap:wrap}
+.server-buttons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.server-buttons .server-label{font-size:12px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-right:4px;flex-shrink:0}
 .server-btn{padding:7px 14px;border-radius:20px;border:1px solid var(--border-color);background:var(--bg-hover);color:var(--text-muted);font-size:13px;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap;flex-shrink:0}
 .server-btn:hover{border-color:var(--accent-color);color:var(--text-main)}
 .server-btn.active{background:var(--accent-color);border-color:var(--accent-color);color:#fff}
+.caption-picker{position:relative;margin-left:auto;flex-shrink:0}
+.caption-dropdown{position:absolute;top:calc(100% + 8px);right:0;width:360px;max-width:calc(100vw - 24px);max-height:min(70vh,520px);overflow:auto;padding:16px;background:var(--bg-card);border:1px solid var(--border-color);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.55);display:none;z-index:300}
+.caption-dropdown.open{display:block}
+.caption-dropdown-title{font-size:15px;font-weight:700;margin-bottom:10px}
+.caption-key-required{font-size:13px;line-height:1.5;color:var(--text-muted)}
+.caption-key-required a{color:var(--text-main)}
+.caption-controls label{display:block;color:var(--text-muted);font-size:13px;margin:2px 0 6px}
+.caption-controls .season-dropdown{margin-bottom:2px}
+.caption-controls .auth-submit{margin-top:8px}
+.caption-status{font-size:12px;line-height:1.45;color:var(--text-muted);margin-top:10px}
 .watch-nav{display:flex;align-items:center;gap:10px;margin-top:10px}
 .watch-nav:empty{display:none}
 .nav-btn{padding:8px 14px;border-radius:6px;border:1px solid var(--border-color);background:var(--bg-card);color:var(--text-main);font-size:13px;font-weight:600;cursor:pointer;transition:all .15s}
@@ -434,7 +454,16 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
           <span>&#9679;</span> <span id="username-display"></span> <span style="font-size:10px;">&#9662;</span>
         </button>
         <div class="user-dropdown" id="user-dropdown">
-          <div class="user-dropdown-item" onclick="app.showCaptionModal()">Caption Settings</div>
+          <div class="caption-profile-settings">
+            <div class="caption-profile-title">OpenSubtitles API key</div>
+            <p class="caption-profile-hint" id="caption-profile-hint">No key saved. Add your own key here to search for external captions.</p>
+            <input type="password" class="auth-input" id="caption-api-key" placeholder="Your OpenSubtitles API key" autocomplete="off">
+            <div class="caption-profile-actions">
+              <button class="caption-profile-save" id="caption-save-key" type="button">Save key</button>
+              <button id="caption-clear-key" type="button">Remove key</button>
+            </div>
+            <div class="caption-profile-status" id="caption-profile-status" role="status" aria-live="polite"></div>
+          </div>
           <div class="user-dropdown-item danger" onclick="app.logout()">Logout</div>
         </div>
         </div>
@@ -494,24 +523,6 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
   </div>
 </div>
 
-<div class="modal-overlay" id="caption-modal">
-    <div class="modal-card">
-        <button class="auth-close" onclick="app.hideCaptionModal()" aria-label="Close captions">&times;</button>
-        <h2 style="margin:0 40px 10px 0;">External Captions</h2>
-        <p class="caption-settings-note">Search OpenSubtitles and add an external caption track to Vidlink. Get an API key from <a href="https://www.opensubtitles.com/en/consumers" target="_blank" rel="noopener noreferrer">OpenSubtitles</a>, then save it on this device. Valid WebVTT and SRT responses are passed through; SRT may not work if Vidlink requires VTT.</p>
-        <input type="password" class="auth-input" id="caption-api-key" placeholder="OpenSubtitles API key" autocomplete="off">
-        <button class="auth-submit" id="caption-save-key" type="button">Save API key</button>
-        <div class="auth-error" id="caption-status" role="status" aria-live="polite"></div>
-        <div id="caption-controls" class="hidden">
-            <label for="caption-language" style="display:block;color:var(--text-muted);font-size:13px;margin:12px 0 6px;">Caption language</label>
-            <select class="season-dropdown" id="caption-language" style="margin-bottom:10px;"></select>
-            <button class="auth-submit" id="caption-search-button" type="button">Find captions for this video</button>
-            <button class="auth-submit" id="caption-series-button" type="button" style="margin-top:8px;">Download for all released episodes</button>
-            <div class="caption-results" id="caption-results"></div>
-        </div>
-    </div>
-</div>
-
 <main class="view-container">
     <div id="trending-view">
         <div class="home-layout" id="home-layout">
@@ -569,7 +580,24 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
                         <button class="player-stuck-reload-btn alt" onclick="app.tryNextServer()">Try another server</button>
                     </div>
                 </div>
-                <div class="server-selector" id="server-selector"></div>
+                <div class="server-selector" id="server-selector">
+                    <div class="server-buttons" id="server-buttons"></div>
+                    <div class="caption-picker">
+                        <button class="server-btn" id="caption-toggle" type="button" aria-expanded="false" aria-controls="caption-dropdown">Download Captions &#9662;</button>
+                        <div class="caption-dropdown" id="caption-dropdown">
+                            <div class="caption-dropdown-title">External captions</div>
+                            <p class="caption-key-required" id="caption-key-required">Add your own key in the profile menu to search. Get a key from <a href="https://www.opensubtitles.com/en/consumers" target="_blank" rel="noopener noreferrer">OpenSubtitles</a>.</p>
+                            <div class="caption-controls hidden" id="caption-controls">
+                                <label for="caption-language">Caption language</label>
+                                <select class="season-dropdown" id="caption-language"></select>
+                                <button class="auth-submit" id="caption-search-button" type="button">Find captions for this video</button>
+                                <button class="auth-submit" id="caption-series-button" type="button">Download for all released episodes</button>
+                                <div class="caption-status" id="caption-status" role="status" aria-live="polite"></div>
+                                <div class="caption-results" id="caption-results"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 <div class="watch-nav" id="watch-nav"></div>
                 <div class="watch-details">
                     <h1 id="watch-title"></h1>
@@ -578,7 +606,6 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
                     <div class="watch-actions-row">
                         <div id="watched-indicator"></div>
                         <div id="library-indicator"></div>
-                        <button class="nav-btn" id="caption-open-button" type="button" onclick="app.showCaptionModal()">Download Captions</button>
                     </div>
                     <div id="auto-mark-status"></div>
                     <div class="kbd-hint" id="kbd-hint"></div>
@@ -638,7 +665,7 @@ var OPENSUBTITLES_LANGUAGES = [
 // ============================================================
 var VIDEO_SERVERS = [
     {
-        id: 'vidlink', name: 'Server 1', resumeParam: 'startAt',
+        id: 'vidlink', name: 'Server 1', resumeParam: 'startAt', supportsExternalSubtitles: true,
         buildUrl: function(type, tmdbId, season, episode) {
             var base = type === 'tv'
                 ? 'https://vidlink.pro/tv/' + tmdbId + '/' + season + '/' + episode
@@ -652,15 +679,6 @@ var VIDEO_SERVERS = [
             return type === 'tv'
                 ? 'https://vidsrc.to/embed/tv/' + tmdbId + '/' + season + '/' + episode
                 : 'https://vidsrc.to/embed/movie/' + tmdbId;
-        }
-    },
-    {
-        id: 'vidlink-captions', name: 'Server 3 (Captions)', resumeParam: 'startAt', supportsExternalSubtitles: true,
-        buildUrl: function(type, tmdbId, season, episode) {
-            var base = type === 'tv'
-                ? 'https://vidlink.pro/tv/' + tmdbId + '/' + season + '/' + episode
-                : 'https://vidlink.pro/movie/' + tmdbId;
-            return base + '?icons=vid&nextbutton=false&poster=true&title=true&autoplay=false';
         }
     }
 ];
@@ -706,7 +724,12 @@ function CineStreamApp() {
     this.authTab = 'login';
     this.watchedEpisodes = {};
     this.movieWatched = false;
-    this.activeServerId = localStorage.getItem('cinestream_server') || VIDEO_SERVERS[0].id;
+    var savedServerId = localStorage.getItem('cinestream_server');
+    if (savedServerId === 'vidlink-captions') {
+        savedServerId = 'vidlink';
+        localStorage.setItem('cinestream_server', savedServerId);
+    }
+    this.activeServerId = savedServerId || VIDEO_SERVERS[0].id;
     this.showWatched = localStorage.getItem('cinestream_show_watched') !== 'false';
     this.mediaTypeFilter = localStorage.getItem('cinestream_media_type') || 'all';
     this.genreFilter = localStorage.getItem('cinestream_genre') || 'all';
@@ -775,8 +798,11 @@ P.initElements = function() {
     this.restoreOverlay = $('restore-overlay');
     this.authButtons = $('auth-buttons'); this.userMenu = $('user-menu'); this.usernameDisplay = $('username-display'); this.userDropdown = $('user-dropdown');
     this.randomButton = $('random-btn'); this.randomModal = $('random-modal'); this.randomContent = $('random-content');
-    this.captionModal = $('caption-modal'); this.captionApiKeyInput = $('caption-api-key');
+    this.captionApiKeyInput = $('caption-api-key'); this.captionProfileHint = $('caption-profile-hint');
+    this.captionProfileStatus = $('caption-profile-status'); this.captionClearKeyButton = $('caption-clear-key');
     this.captionStatus = $('caption-status'); this.captionControls = $('caption-controls');
+    this.captionKeyRequired = $('caption-key-required'); this.captionDropdown = $('caption-dropdown');
+    this.captionToggleButton = $('caption-toggle');
     this.captionLanguage = $('caption-language'); this.captionResults = $('caption-results');
     this.captionSaveKeyButton = $('caption-save-key'); this.captionSearchButton = $('caption-search-button');
     this.captionSeriesButton = $('caption-series-button');
@@ -788,7 +814,7 @@ P.initElements = function() {
     this.wtModal = $('wt-modal'); this.wtButtonArea = $('wt-button-area'); this.wtPanelArea = $('wt-panel-area');
     this.wtPauseOverlay = $('wt-pause-overlay'); this.wtPauseHostName = $('wt-pause-host-name');
     this.playerStuckBanner = $('player-stuck-banner');
-    this.serverSelector = $('server-selector'); this.watchNav = $('watch-nav'); this.kbdHint = $('kbd-hint');
+    this.serverSelector = $('server-selector'); this.serverButtons = $('server-buttons'); this.watchNav = $('watch-nav'); this.kbdHint = $('kbd-hint');
 };
 
 P.initListeners = function() {
@@ -803,12 +829,14 @@ P.initListeners = function() {
     document.addEventListener('click', function(e) {
         if (!e.target.closest('.search-container')) self.searchDropdown.style.display = 'none';
         if (!e.target.closest('.user-menu')) self.userDropdown.classList.remove('open');
+        if (!e.target.closest('.caption-picker')) self.closeCaptionDropdown();
     });
     this.authModal.addEventListener('click', function(e) { if (e.target === self.authModal) self.hideAuthModal(); });
     this.wtModal.addEventListener('click', function(e) { if (e.target === self.wtModal) self.hideWTModal(); });
     this.randomModal.addEventListener('click', function(e) { if (e.target === self.randomModal) self.hideRandomModal(); });
-    this.captionModal.addEventListener('click', function(e) { if (e.target === self.captionModal) self.hideCaptionModal(); });
     this.captionSaveKeyButton.addEventListener('click', function() { self.saveOpenSubtitlesKey(); });
+    this.captionClearKeyButton.addEventListener('click', function() { self.clearOpenSubtitlesKey(); });
+    this.captionToggleButton.addEventListener('click', function() { self.toggleCaptionDropdown(); });
     this.captionSearchButton.addEventListener('click', function() { self.searchActiveCaption(); });
     this.captionSeriesButton.addEventListener('click', function() { self.addCaptionsForSeries(); });
     this.captionResults.addEventListener('click', function(e) {
@@ -875,7 +903,8 @@ P.initListeners = function() {
         if (e.key === 'F11') { e.preventDefault(); self.toggleFullscreenMode(); return; }
         if (e.key === 'Escape') {
             if (self._fsOn && !document.querySelector('.modal-overlay.open')) self.toggleFullscreenMode(false);
-            self.hideAuthModal(); self.hideWTModal(); self.hideRandomModal(); self.hideCaptionModal(); return;
+            self.hideAuthModal(); self.hideWTModal(); self.hideRandomModal(); self.closeCaptionDropdown();
+            self.userDropdown.classList.remove('open'); return;
         }
         var tag = (e.target && e.target.tagName) || '';
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1063,9 +1092,26 @@ P._activeCaptionTarget = function() {
         episode: this.activeMedia.media_type === 'tv' ? this.activeEpisode : null
     };
 };
+P._openSubtitlesKeyStorageKey = function() {
+    var profile = this.user && this.user.username ? String(this.user.username).toLowerCase() : 'guest';
+    return OPENSUBTITLES_KEY_STORAGE + ':' + encodeURIComponent(profile);
+};
+P._getOpenSubtitlesApiKey = function() {
+    var storageKey = this._openSubtitlesKeyStorageKey();
+    var key = localStorage.getItem(storageKey);
+    if (!key && this.user) {
+        var legacyKey = localStorage.getItem(OPENSUBTITLES_KEY_STORAGE);
+        if (legacyKey) {
+            localStorage.setItem(storageKey, legacyKey);
+            localStorage.removeItem(OPENSUBTITLES_KEY_STORAGE);
+            return legacyKey;
+        }
+    }
+    return key || '';
+};
 P.openSubtitlesRequest = function(path, options) {
-    var key = localStorage.getItem(OPENSUBTITLES_KEY_STORAGE);
-    if (!key) return Promise.reject(new Error('Save your OpenSubtitles API key first.'));
+    var key = this._getOpenSubtitlesApiKey();
+    if (!key) return Promise.reject(new Error('Add your OpenSubtitles API key in the profile menu to search captions.'));
     var opts = Object.assign({ method: 'GET' }, options || {});
     opts.headers = Object.assign({ 'Api-Key': key, 'Accept': 'application/json' }, opts.headers || {});
     if (opts.body && typeof opts.body !== 'string') {
@@ -1089,6 +1135,7 @@ P.openSubtitlesRequest = function(path, options) {
     });
 };
 P.loadCaptionLanguages = function() {
+    var selectedLanguage = this.captionLanguage.value || 'mk';
     var languages = OPENSUBTITLES_LANGUAGES.slice().sort(function(a, b) {
         if (a[0] === 'mk') return -1;
         if (b[0] === 'mk') return 1;
@@ -1097,37 +1144,72 @@ P.loadCaptionLanguages = function() {
     this.captionLanguage.innerHTML = languages.map(function(language) {
         return '<option value="' + esc(language[0]) + '">' + esc(language[1]) + '</option>';
     }).join('');
-    this.captionLanguage.value = 'mk';
-    this.captionStatus.textContent = this.activeMedia ? 'Macedonian is selected by default.' : 'API key saved. Open a movie or series to add captions.';
+    this.captionLanguage.value = selectedLanguage;
+    if (!this.captionLanguage.value) this.captionLanguage.value = 'mk';
 };
-P.showCaptionModal = function() {
-    this.userDropdown.classList.remove('open');
-    this.captionApiKeyInput.value = localStorage.getItem(OPENSUBTITLES_KEY_STORAGE) || '';
-    this.captionControls.classList.toggle('hidden', !this.captionApiKeyInput.value || !this.activeMedia);
+P._syncCaptionKeyUI = function() {
+    var hasKey = !!this._getOpenSubtitlesApiKey();
+    this.captionControls.classList.toggle('hidden', !hasKey);
+    this.captionKeyRequired.classList.toggle('hidden', hasKey);
     this.captionSeriesButton.classList.toggle('hidden', !this.activeMedia || this.activeMedia.media_type !== 'tv');
-    this.captionResults.innerHTML = '';
-    this.captionModal.classList.add('open');
-    if (!this.captionApiKeyInput.value) this.captionStatus.textContent = 'An OpenSubtitles API key is required.';
-    else if (!this.activeMedia) this.captionStatus.textContent = 'Open a movie or series before searching for captions.';
-    else this.loadCaptionLanguages();
+    this.captionClearKeyButton.disabled = !hasKey;
+    this.captionProfileHint.textContent = hasKey
+        ? 'Your key is saved only on this device. It is not uploaded to CineStream.'
+        : 'No key saved. Add your own OpenSubtitles API key here to search for external captions.';
+    if (!this.user) {
+        this.captionKeyRequired.textContent = 'Sign in, then add your own key in the profile menu to search. Get a key from OpenSubtitles.';
+    } else {
+        this.captionKeyRequired.innerHTML = 'Add your own key in the profile menu to search. Get a key from <a href="https://www.opensubtitles.com/en/consumers" target="_blank" rel="noopener noreferrer">OpenSubtitles</a>.';
+    }
+    return hasKey;
 };
-P.hideCaptionModal = function() { this.captionModal.classList.remove('open'); };
+P.toggleCaptionDropdown = function() {
+    var isOpen = !this.captionDropdown.classList.contains('open');
+    this.captionDropdown.classList.toggle('open', isOpen);
+    this.captionToggleButton.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    if (isOpen) {
+        var hasKey = this._syncCaptionKeyUI();
+        if (hasKey) {
+            if (!this.captionLanguage.options.length) this.loadCaptionLanguages();
+            this.captionStatus.textContent = this.activeMedia ? 'Macedonian is selected by default.' : 'Open a movie or series to search for captions.';
+        }
+    }
+};
+P.closeCaptionDropdown = function() {
+    this.captionDropdown.classList.remove('open');
+    this.captionToggleButton.setAttribute('aria-expanded', 'false');
+};
 P.saveOpenSubtitlesKey = function() {
     var key = this.captionApiKeyInput.value.trim();
     if (!key) {
-        this.captionStatus.textContent = 'Enter your OpenSubtitles API key.';
+        this.captionProfileStatus.textContent = 'Enter your OpenSubtitles API key.';
         return;
     }
     try {
-        localStorage.setItem(OPENSUBTITLES_KEY_STORAGE, key);
+        localStorage.setItem(this._openSubtitlesKeyStorageKey(), key);
+        localStorage.removeItem(OPENSUBTITLES_KEY_STORAGE);
     } catch (error) {
         console.error('Could not save OpenSubtitles API key:', error);
-        this.captionStatus.textContent = 'Could not save the API key on this device.';
+        this.captionProfileStatus.textContent = 'Could not save the API key on this device.';
         return;
     }
-    this.captionControls.classList.toggle('hidden', !this.activeMedia);
-    this.captionSeriesButton.classList.toggle('hidden', !this.activeMedia || this.activeMedia.media_type !== 'tv');
-    this.loadCaptionLanguages();
+    this._syncCaptionKeyUI();
+    this.captionProfileStatus.textContent = 'API key saved on this device. It is not uploaded to CineStream.';
+    if (!this.captionLanguage.options.length) this.loadCaptionLanguages();
+};
+P.clearOpenSubtitlesKey = function() {
+    try {
+        this._getOpenSubtitlesApiKey();
+        localStorage.removeItem(this._openSubtitlesKeyStorageKey());
+        localStorage.removeItem(OPENSUBTITLES_KEY_STORAGE);
+    } catch (error) {
+        console.error('Could not remove OpenSubtitles API key:', error);
+        this.captionProfileStatus.textContent = 'Could not remove the API key from this device.';
+        return;
+    }
+    this.captionApiKeyInput.value = '';
+    this._syncCaptionKeyUI();
+    this.captionProfileStatus.textContent = 'OpenSubtitles API key removed from this device.';
 };
 P._searchCaptionFiles = function(type, id, language, season, episode) {
     var params = new URLSearchParams({
@@ -1288,7 +1370,7 @@ P._assignExternalCaption = function(file, target, languageName, reloadPlayer) {
     });
 };
 P._activateCaptionServer = function() {
-    this.activeServerId = 'vidlink-captions';
+    this.activeServerId = 'vidlink';
     localStorage.setItem('cinestream_server', this.activeServerId);
     if (!this._lastIframeArgs) return;
     var track = this.track;
@@ -1338,7 +1420,7 @@ P.addSelectedCaption = function(button) {
             ? 'Caption added as SRT. Vidlink may require VTT for captions to display.'
             : /^text\/plain(?:\s*;|$)/i.test(file.contentType || '')
                 ? 'VTT file added, but OpenSubtitles serves it as text/plain. Vidlink may reject it.'
-            : 'Caption added. Playback switched to Server 3 (Captions).';
+            : 'Caption added. Playback switched to Server 1.';
         self.toast('External ' + format + ' caption added', 'success');
     }).catch(function(error) {
         console.error('Could not add external caption:', error);
@@ -1383,7 +1465,7 @@ P.addCaptionsForSeries = function() {
                 if (added && self.activeMedia && self.activeMedia.media_type === 'tv' && self.activeMedia.id === media.id &&
                     activeTarget && self.externalCaptions[activeTarget.key]) self._activateCaptionServer();
                 if (stoppedReason) self.toast('OpenSubtitles download limit reached; stopped the series batch.', 'error');
-                else if (failed) self.toast('Some episode captions could not be added. See the captions panel for the summary.', 'error');
+                else if (failed) self.toast('Some episode captions could not be added. See the captions dropdown for the summary.', 'error');
                 else self.toast('Added captions for ' + added + ' episodes', 'success');
                 return;
             }
@@ -1419,6 +1501,7 @@ P.checkAuth = function() {
 P.updateAuthUI = function() {
     if (this.user) { this.authButtons.classList.add('hidden'); this.userMenu.classList.remove('hidden'); this.usernameDisplay.textContent = this.user.username; }
     else { this.authButtons.classList.remove('hidden'); this.userMenu.classList.add('hidden'); }
+    this._syncCaptionKeyUI();
 };
 P.showAuthModal = function(tab) {
     this.authTab = tab || 'login'; this.switchTab(this.authTab);
@@ -1450,7 +1533,15 @@ P.handleAuthSubmit = function(e) {
         } else { self.authError.textContent = (d && d.error) || 'Something went wrong.'; }
     });
 };
-P.toggleUserDropdown = function() { this.userDropdown.classList.toggle('open'); };
+P.toggleUserDropdown = function() {
+    var isOpen = !this.userDropdown.classList.contains('open');
+    this.userDropdown.classList.toggle('open', isOpen);
+    if (isOpen) {
+        this.captionApiKeyInput.value = this._getOpenSubtitlesApiKey();
+        this.captionProfileStatus.textContent = '';
+        this._syncCaptionKeyUI();
+    }
+};
 P.logout = function() {
     var self = this;
     this.userDropdown.classList.remove('open');
@@ -2308,8 +2399,13 @@ P._setIframeSrc = function(type, id, season, episode, forceReload, resumeSeconds
 P.renderServerSelector = function() {
     var self = this, activeId = this.getActiveServer().id, html = '<span class="server-label">Server</span>';
     VIDEO_SERVERS.forEach(function(s) { html += '<button type="button" class="server-btn' + (s.id === activeId ? ' active' : '') + '" data-server-id="' + s.id + '">' + esc(s.name) + '</button>'; });
-    this.serverSelector.innerHTML = html;
-    this.serverSelector.querySelectorAll('.server-btn').forEach(function(b) { b.addEventListener('click', function() { self.switchServer(b.dataset.serverId); }); });
+    this.serverButtons.innerHTML = html;
+    this.serverButtons.querySelectorAll('.server-btn').forEach(function(b) { b.addEventListener('click', function() { self.switchServer(b.dataset.serverId); }); });
+    this._syncCaptionKeyUI();
+    var target = this._activeCaptionTarget();
+    var hasCaption = target && !!this.externalCaptions[target.key];
+    this.captionToggleButton.textContent = (hasCaption ? 'Captions (saved)' : 'Download Captions') + ' \u25be';
+    this.captionToggleButton.setAttribute('aria-label', hasCaption ? 'External caption saved for this episode; open caption options' : 'Download external captions');
 };
 P.switchServer = function(serverId) {
     if (serverId === this.activeServerId) return;
