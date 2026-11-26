@@ -99,6 +99,22 @@ provider's response headers. Links are cached locally for 150 minutes to avoid
 repeat downloads. Availability and download limits depend on the OpenSubtitles
 account and subtitle uploads. Server 2 remains unchanged.
 
+## Ad and popup blocking
+
+The app uses Brave's Rust `adblock` engine with EasyList and EasyPrivacy, fetched
+from their official endpoints at startup. A small built-in domain-rule set stays
+active if the lists cannot be downloaded. The lists are not persisted locally,
+so offline launches use only that fallback. Filter-list attribution and license
+terms are documented by the [EasyList authors](https://easylist.to/pages/licence.html).
+
+Windows uses WebView2's native request hook. Other targets use the same matcher
+for JavaScript `fetch` and asynchronous XHR requests, and deny popup windows
+where Tauri supports that hook. Tauri does not expose a uniform native hook for
+all WebView requests: arbitrary image, stylesheet, media, and iframe requests
+may not be intercepted on macOS, Linux, Android, or iOS. Popup enforcement on
+mobile also relies on the injected JavaScript guard. CineStream's TMDB and
+backend API requests bypass filtering to keep app data loading responsive.
+
 ## 5. Android
 
 ```

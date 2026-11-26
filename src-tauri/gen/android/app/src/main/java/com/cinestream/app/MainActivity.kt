@@ -28,7 +28,16 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     val rustWebView = webView as RustWebView
-    webView.webChromeClient = FullscreenWebChromeClient(this, rustWebView.id)
+    AdBlock.installForServiceWorkers()
+    // Tauri sets its own clients right after this callback returns, which would
+    // overwrite ours. post() runs this once that setup has finished.
+    webView.post {
+      webView.settings.javaScriptCanOpenWindowsAutomatically = false
+      // Without this, pop-ups load on top of the app instead of being refused.
+      webView.settings.setSupportMultipleWindows(true)
+      webView.webChromeClient = FullscreenWebChromeClient(this, rustWebView.id)
+      AdBlock.install(webView)
+    }
   }
 
   fun showFullscreenView(view: View, callback: WebChromeClient.CustomViewCallback) {
@@ -80,6 +89,14 @@ private class FullscreenWebChromeClient(
     activity.hideFullscreenView()
   }
 
+  // Refuse every new window.
+  override fun onCreateWindow(
+    view: WebView,
+    isDialog: Boolean,
+    isUserGesture: Boolean,
+    resultMsg: android.os.Message
+  ): Boolean = false
+
   override fun onPermissionRequest(request: PermissionRequest) {
     tauriClient.onPermissionRequest(request)
   }
@@ -89,10 +106,18 @@ private class FullscreenWebChromeClient(
   }
 
   override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean {
+    if (!AdBlock.isAppPage(Uri.parse(url))) {
+      result.cancel()
+      return true
+    }
     return tauriClient.onJsAlert(view, url, message, result)
   }
 
   override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean {
+    if (!AdBlock.isAppPage(Uri.parse(url))) {
+      result.cancel()
+      return true
+    }
     return tauriClient.onJsConfirm(view, url, message, result)
   }
 
@@ -129,3 +154,4 @@ private class FullscreenWebChromeClient(
     tauriClient.onReceivedTitle(view, title)
   }
 }
+

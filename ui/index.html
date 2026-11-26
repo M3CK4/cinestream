@@ -120,6 +120,7 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
 /* Home = grid on the left, preview column on the right, always visible, no overlay */
 .home-layout{display:flex;align-items:flex-start;gap:20px}
 .home-main{flex:1;min-width:0;container-type:inline-size;container-name:home}
+.home-layout.search-results-layout .preview-panel{display:none}
 
 /* 5 columns x 5 rows on desktop; fewer columns as the available width shrinks */
 .media-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:32px}
@@ -334,9 +335,9 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
 .spinner{display:inline-block;width:18px;height:18px;border:2px solid var(--border-color);border-top-color:var(--accent-color);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle}
 @keyframes spin{to{transform:rotate(360deg)}}
 #restore-overlay{position:fixed;inset:0;background:var(--bg-main);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;z-index:9999}
-.window-chrome{display:none;position:fixed;inset:0 0 auto;height:44px;z-index:1001;pointer-events:none}
-.window-chrome-trigger{position:absolute;inset:0 0 auto;height:6px;pointer-events:auto}
-.window-chrome-controls{position:absolute;inset:0 0 auto;height:42px;display:flex;align-items:stretch;background:linear-gradient(to top,rgba(0,0,0,0),rgba(0,0,0,.76));transform:translateY(-100%);opacity:0;visibility:hidden;pointer-events:none;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s ease,visibility 0s linear .2s}
+.window-chrome{display:none;position:fixed;inset:0 0 auto;height:58px;z-index:1001;pointer-events:none}
+.window-chrome-trigger{position:absolute;inset:0 0 auto;height:12px;pointer-events:auto}
+.window-chrome-controls{position:absolute;inset:0 0 auto;height:46px;padding-top:4px;display:flex;align-items:stretch;background:rgba(0,0,0,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transform:translateY(-100%);opacity:0;visibility:hidden;pointer-events:none;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s ease,visibility 0s linear .2s}
 .window-chrome:hover .window-chrome-controls,.window-chrome:focus-within .window-chrome-controls{transform:translateY(0);opacity:1;visibility:visible;pointer-events:auto;animation:window-chrome-slide-in .22s cubic-bezier(.2,.8,.2,1) both;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s ease}
 @keyframes window-chrome-slide-in{from{transform:translateY(-100%);opacity:0}to{transform:translateY(0);opacity:1}}
 .window-chrome-drag{flex:1;min-width:0}
@@ -564,7 +565,7 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
     </div>
 
     <div id="watch-view" class="hidden">
-        <button class="back-btn" onclick="app.loadTrending(app.trendingPage)">&#8592; Back</button>
+        <button class="back-btn" onclick="app.returnToBrowse()">&#8592; Back</button>
         <div class="watch-layout">
             <div class="player-section">
                 <div class="player-container">
@@ -736,7 +737,7 @@ function CineStreamApp() {
     this.estimateEnabled = localStorage.getItem('cinestream_estimate') !== 'false';
 
     // home
-    this.currentView = 'home';   // 'home' | 'library'
+    this.currentView = 'home';   // 'home' | 'library' | 'search'
     this.trendingFlat = [];
     this.trendingNextPage = 1;
     this.trendingTotalPages = null;
@@ -754,6 +755,13 @@ function CineStreamApp() {
     this.librarySet = {};
     this.libraryLoaded = false;
     this.libraryAvailability = {};
+    this.searchQuery = '';
+    this.searchPage = 1;
+    this.searchTotalPages = 1;
+    this.searchPageItems = [];
+    this.searchRequestToken = 0;
+    this.searchSuggestToken = 0;
+    this.returnView = 'home';
 
     // watch
     this.episodeRuntimes = {};
@@ -821,10 +829,21 @@ P.initListeners = function() {
     var self = this, debounce;
     this.searchInput.addEventListener('input', function(e) {
         clearTimeout(debounce);
+        var token = ++self.searchSuggestToken;
         debounce = setTimeout(function() {
             var q = e.target.value.trim();
-            if (q.length >= 3) self.executeSearch(q); else self.searchDropdown.style.display = 'none';
+            if (q.length >= 3) self.executeSearch(q, token); else self.searchDropdown.style.display = 'none';
         }, 400);
+    });
+    this.searchInput.addEventListener('keydown', function(e) {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        clearTimeout(debounce);
+        var query = self.searchInput.value.trim();
+        if (!query) return;
+        self.searchSuggestToken++;
+        self.searchDropdown.style.display = 'none';
+        self.openSearchResults(query);
     });
     document.addEventListener('click', function(e) {
         if (!e.target.closest('.search-container')) self.searchDropdown.style.display = 'none';
@@ -870,6 +889,13 @@ P.initListeners = function() {
     // Home / library grid: one click = preview, second click on the same card = open
     function cardClick(e) {
         var card = e.target.closest('.media-card'); if (!card) return;
+        if (self.currentView === 'search') {
+            var item = self.searchPageItems.find(function(m) {
+                return m.id === parseInt(card.dataset.id, 10) && m.media_type === card.dataset.type;
+            });
+            if (item) self.openMedia(item, null, null, false);
+            return;
+        }
         self.onTrendingClick(parseInt(card.dataset.id, 10), card.dataset.type);
     }
     this.trendingGrid.addEventListener('click', cardClick);
@@ -886,7 +912,13 @@ P.initListeners = function() {
         else if (e.target.closest('[data-action="toggle-lib"]')) self.toggleLibraryFromPreview();
     });
     this.previewBackdrop.addEventListener('click', function() { self.closePreviewPanel(); });
-    function pageClick(e) { var b = e.target.closest('[data-page]'); if (b && !b.disabled) self.loadTrending(parseInt(b.dataset.page, 10)); }
+    function pageClick(e) {
+        var b = e.target.closest('[data-page]');
+        if (!b || b.disabled) return;
+        var page = parseInt(b.dataset.page, 10);
+        if (self.currentView === 'search') self.loadSearchResults(self.searchQuery, page);
+        else self.loadTrending(page);
+    }
     this.paginationTop.addEventListener('click', pageClick);
     this.paginationBottom.addEventListener('click', pageClick);
 
@@ -1716,7 +1748,10 @@ P.updateLibraryIndicator = function() {
 };
 P.openLibraryView = function() {
     if (!this.user) { this.showAuthModal('login'); return; }
+    this.searchRequestToken++;
+    this.searchSuggestToken++;
     this.currentView = 'library';
+    this.homeLayout.classList.remove('search-results-layout');
     this._leaveWatchView();
     this.trendingView.classList.remove('hidden');
     this.watchView.classList.add('hidden');
@@ -1725,6 +1760,7 @@ P.openLibraryView = function() {
     this.continueSection.classList.add('hidden');
     this.homeSectionTitle.textContent = 'My Library';
     this.homeFilterControls.classList.add('hidden');
+    this.searchDropdown.style.display = 'none';
     this.libraryButton.classList.add('active');
     this.paginationTop.innerHTML = ''; this.paginationBottom.innerHTML = '';
     this.trendingGrid.innerHTML = '<div class="loading-episodes"><div class="spinner"></div> Loading your library...</div>';
@@ -1803,13 +1839,14 @@ P._trendingExhausted = function() { return this.currentView === 'library' || (th
 P._refreshCurrentView = function() {
     var self = this;
     if (this.currentView === 'library') { this.renderTrending(); return; }
+    if (this.currentView === 'search') { this.loadSearchResults(this.searchQuery, 1); return; }
     this._fillTrending(this.trendingPage).then(function() { self.renderTrending(); self.renderPagination(); });
 };
 
 // Makes sure enough (filtered) items are loaded to fill `page`. TMDB gives 20 per request; we serve 25 per page.
 P._fillTrending = function(page) {
     var self = this;
-    if (this.currentView === 'library') return Promise.resolve();
+    if (this.currentView !== 'home') return Promise.resolve();
     if (this._visibleTrending().length >= page * PAGE_SIZE || this._trendingExhausted()) return Promise.resolve();
     if (this.trendingLoading) return this.trendingLoading.then(function() { return self._fillTrending(page); });
     this.trendingLoading = this.tmdb('/trending/all/week?language=en-US&page=' + this.trendingNextPage).then(function(r) {
@@ -1839,10 +1876,15 @@ P._leaveWatchView = function() {
 P.loadTrending = function(page) {
     var self = this;
     page = page || 1;
+    this.searchRequestToken++;
+    this.searchSuggestToken++;
     this.currentView = 'home';
+    this.homeLayout.classList.remove('search-results-layout');
     this.homeSectionTitle.textContent = 'Trending Movies & Series Right Now';
     this.homeFilterControls.classList.remove('hidden');
     this.libraryButton.classList.remove('active');
+    this.searchDropdown.style.display = 'none';
+    this.searchInput.value = '';
     this._leaveWatchView();
     this.trendingView.classList.remove('hidden');
     this.watchView.classList.add('hidden');
@@ -1853,13 +1895,78 @@ P.loadTrending = function(page) {
     if (!this.trendingFlat.length) { this.trendingGrid.innerHTML = '<div class="loading-episodes"><div class="spinner"></div> Loading trending...</div>'; }
     this.renderPagination(true);
     this._fillTrending(page).then(function() {
+        if (self.currentView !== 'home') return;
         self.renderTrending(); self.renderPagination();
         self.loadWatchedAllData();
     });
 };
 
+P.openSearchResults = function(query, page) {
+    this.currentView = 'search';
+    this.searchQuery = query;
+    this.searchPage = page || 1;
+    this.searchSuggestToken++;
+    this.searchInput.value = query;
+    this.searchDropdown.style.display = 'none';
+    this.homeLayout.classList.add('search-results-layout');
+    this.homeSectionTitle.textContent = 'Search results for "' + query + '"';
+    this.homeFilterControls.classList.remove('hidden');
+    this.libraryButton.classList.remove('active');
+    this._leaveWatchView();
+    this.trendingView.classList.remove('hidden');
+    this.watchView.classList.add('hidden');
+    this.closePreviewPanel();
+    this.continueSection.classList.add('hidden');
+    window.scrollTo(0, 0);
+    this.loadSearchResults(query, this.searchPage);
+};
+
+P.loadSearchResults = function(query, page) {
+    var self = this, requestToken = ++this.searchRequestToken;
+    this.searchQuery = query;
+    this.searchPage = page || 1;
+    this.searchPageItems = [];
+    this.searchTotalPages = 1;
+    this.trendingGrid.innerHTML = '<div class="loading-episodes"><div class="spinner"></div> Searching...</div>';
+    this.renderPagination(true);
+    var endpoint = this.mediaTypeFilter === 'all' ? 'multi' : this.mediaTypeFilter;
+    return this.tmdb('/search/' + endpoint + '?query=' + encodeURIComponent(query) + '&language=en-US&page=' + this.searchPage).then(function(data) {
+        if (requestToken !== self.searchRequestToken || self.currentView !== 'search') return;
+        if (!data || !Array.isArray(data.results)) {
+            self.trendingGrid.innerHTML = '<p class="empty-note">Could not load search results. Check your connection and try again.</p>';
+            self.renderPagination();
+            return;
+        }
+        self.searchPageItems = data.results.map(function(item) {
+            return item.media_type ? item : Object.assign({ media_type: self.mediaTypeFilter }, item);
+        });
+        self.searchTotalPages = Math.max(1, Math.min(Number(data.total_pages) || 1, 500));
+        self.renderSearchResults();
+        self.renderPagination();
+    });
+};
+
+P._visibleSearchResults = function() {
+    var self = this;
+    return this.searchPageItems.filter(function(item) {
+        var typeMatches = self.mediaTypeFilter === 'all' || item.media_type === self.mediaTypeFilter;
+        return item.poster_path && self._isPlayableTitle(item) && typeMatches &&
+            self._genreMatches(item) && (self.showWatched || !self._isWatchedItem(item));
+    });
+};
+
 P.renderPagination = function(loading) {
     if (this.currentView === 'library') { this.paginationTop.innerHTML = ''; this.paginationBottom.innerHTML = ''; return; }
+    if (this.currentView === 'search') {
+        var searchPage = this.searchPage, searchLastPage = Math.max(1, this.searchTotalPages || 1);
+        var searchHtml = '<button class="page-btn" data-page="' + (searchPage - 1) + '"' +
+            (searchPage <= 1 || loading ? ' disabled' : '') + '>&#8592; Prev</button>' +
+            '<span class="page-indicator">' + (loading ? 'Loading...' : 'Page ' + searchPage + ' of ' + searchLastPage) + '</span>' +
+            '<button class="page-btn" data-page="' + (searchPage + 1) + '"' +
+            (searchPage >= searchLastPage || loading ? ' disabled' : '') + '>Next &#8594;</button>';
+        this.paginationTop.innerHTML = searchHtml; this.paginationBottom.innerHTML = searchHtml;
+        return;
+    }
     var page = this.trendingPage, visible = this._visibleTrending().length;
     var hasNext = visible > page * PAGE_SIZE || !this._trendingExhausted();
     var last = this._trendingExhausted() ? Math.max(1, Math.ceil(visible / PAGE_SIZE)) : null;
@@ -1870,6 +1977,7 @@ P.renderPagination = function(loading) {
 };
 
 P.renderTrending = function() {
+    if (this.currentView === 'search') { this.renderSearchResults(); return; }
     var self = this, visible = this._visibleTrending();
     var isLib = this.currentView === 'library';
     var maxPage = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
@@ -1891,6 +1999,27 @@ P.renderTrending = function() {
     this.trendingGrid.innerHTML = html;
     if (this.previewSelection) this._highlightPreviewCard();
     if (!isLib) this._scheduleHD(slice);
+};
+
+P.renderSearchResults = function() {
+    var self = this, items = this._visibleSearchResults(), html = '';
+    items.forEach(function(item) {
+        var title = item.title || item.name, year = (item.release_date || item.first_air_date || '').substring(0, 4);
+        var meta = (item.media_type === 'tv' ? 'Series' : 'Movie') + (year ? DOT + year : '');
+        var hd = self.hdCache[mediaKey(item)] && self.hdCache[mediaKey(item)][0] ? '<div class="card-badge hd">HD</div>' : '';
+        html += '<div class="media-card" data-id="' + item.id + '" data-type="' + item.media_type + '" tabindex="0" role="button" aria-label="' + esc(title) + '">' +
+            '<div class="card-poster"><img src="https://image.tmdb.org/t/p/w342' + item.poster_path + '" alt="" loading="lazy">' + hd +
+            (self._isWatchedItem(item) ? '<div class="card-badge check">&#10003;</div>' : '') +
+            (self.isInLibrary(item.media_type, item.id) ? '<div class="card-badge lib" title="In your library">&#128218;</div>' : '') + '</div>' +
+            '<div class="media-card-info"><div class="media-card-title">' + esc(title) + '</div><div class="media-card-meta">' + esc(meta) + '</div></div></div>';
+    });
+    if (!items.length) {
+        html = '<p class="empty-note">' + (this.searchPageItems.length
+            ? 'No results on this page match the selected filters.'
+            : 'No results found for "' + esc(this.searchQuery) + '".') + '</p>';
+    }
+    this.trendingGrid.innerHTML = html;
+    if (items.length) this._scheduleHD(items);
 };
 
 P.loadWatchedAllData = function() {
@@ -2114,9 +2243,11 @@ P.renderRandomItem = function(item, details) {
 };
 
 /* ---------------- Search ---------------- */
-P.executeSearch = function(query) {
+P.executeSearch = function(query, requestToken) {
     var self = this;
+    requestToken = requestToken == null ? ++this.searchSuggestToken : requestToken;
     this.tmdb('/search/multi?query=' + encodeURIComponent(query) + '&language=en-US').then(function(data) {
+        if (requestToken !== self.searchSuggestToken) return;
         if (!data || !data.results || !data.results.length) {
             self.searchResults.innerHTML = '<div style="padding:16px;color:var(--text-muted);text-align:center;">No results found.</div>';
             self.searchDropdown.style.display = 'block'; return;
@@ -2137,6 +2268,7 @@ P.executeSearch = function(query) {
         self.searchResults.querySelectorAll('.search-item').forEach(function(el) {
             el.addEventListener('click', function() {
                 var id = parseInt(el.dataset.id, 10), type = el.dataset.type;
+                self.searchSuggestToken++;
                 self.searchDropdown.style.display = 'none'; self.searchInput.value = '';
                 var item = items.find(function(m) { return m.id === id && m.media_type === type; });
                 if (item) self.openMedia(item, null, null, false);
@@ -2176,9 +2308,18 @@ P._episodeBefore = function(season, episode) {
 };
 
 /* ---------------- Open media ---------------- */
+P.returnToBrowse = function() {
+    if (this.returnView === 'search' && this.searchQuery) {
+        this.openSearchResults(this.searchQuery, this.searchPage);
+    } else {
+        this.loadTrending(this.trendingPage);
+    }
+};
+
 // season/episode null => resume at the first unwatched episode. exactPosition => use them as given.
 P.openMedia = function(mediaObj, season, episode, isRestore, exactPosition) {
     var self = this;
+    this.returnView = this.currentView;
     this.stopProgressTracking();
     this.closePreviewPanel();
     this.activeMedia = { id: mediaObj.id, media_type: mediaObj.media_type, title: mediaObj.title || mediaObj.name, name: mediaObj.title || mediaObj.name, poster_path: mediaObj.poster_path };

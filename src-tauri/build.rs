@@ -20,6 +20,7 @@ fn main() {
 
     let api_base = required_url("CINESTREAM_API_BASE");
     let share_base = required_url("CINESTREAM_SHARE_BASE");
+    println!("cargo:rustc-env=CINESTREAM_API_BASE={api_base}");
     let frontend_config = serde_json::json!({
         "apiBase": api_base,
         "shareBase": share_base,
