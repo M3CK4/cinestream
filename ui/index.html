@@ -46,6 +46,12 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
 .user-dropdown-item{padding:12px 16px;cursor:pointer;font-size:14px;color:var(--text-main);transition:background .2s}
 .user-dropdown-item:hover{background:var(--bg-hover)}
 .user-dropdown-item.danger{color:var(--accent-color)}
+.caption-settings-note{color:var(--text-muted);font-size:13px;line-height:1.5;margin:0 0 16px}
+.caption-results{display:flex;flex-direction:column;gap:8px;margin-top:12px;max-height:260px;overflow:auto}
+.caption-result{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;background:var(--bg-main);border:1px solid var(--border-color);border-radius:6px}
+.caption-result-info{min-width:0;font-size:12px;color:var(--text-muted);overflow-wrap:anywhere}
+.caption-result-info strong{display:block;color:var(--text-main);font-size:13px;margin-bottom:3px}
+.caption-result .nav-btn{flex-shrink:0}
 
 /* ---------- Modals ---------- */
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:1000;opacity:0;pointer-events:none;transition:opacity .25s;padding:16px}
@@ -428,6 +434,7 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
           <span>&#9679;</span> <span id="username-display"></span> <span style="font-size:10px;">&#9662;</span>
         </button>
         <div class="user-dropdown" id="user-dropdown">
+          <div class="user-dropdown-item" onclick="app.showCaptionModal()">Caption Settings</div>
           <div class="user-dropdown-item danger" onclick="app.logout()">Logout</div>
         </div>
         </div>
@@ -485,6 +492,24 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
     <button class="auth-close" id="random-close" aria-label="Close random picker">&times;</button>
     <div id="random-content"></div>
   </div>
+</div>
+
+<div class="modal-overlay" id="caption-modal">
+    <div class="modal-card">
+        <button class="auth-close" onclick="app.hideCaptionModal()" aria-label="Close captions">&times;</button>
+        <h2 style="margin:0 40px 10px 0;">External Captions</h2>
+        <p class="caption-settings-note">Search OpenSubtitles and add an external caption track to Vidlink. Get an API key from <a href="https://www.opensubtitles.com/en/consumers" target="_blank" rel="noopener noreferrer">OpenSubtitles</a>, then save it on this device. Valid WebVTT and SRT responses are passed through; SRT may not work if Vidlink requires VTT.</p>
+        <input type="password" class="auth-input" id="caption-api-key" placeholder="OpenSubtitles API key" autocomplete="off">
+        <button class="auth-submit" id="caption-save-key" type="button">Save API key</button>
+        <div class="auth-error" id="caption-status" role="status" aria-live="polite"></div>
+        <div id="caption-controls" class="hidden">
+            <label for="caption-language" style="display:block;color:var(--text-muted);font-size:13px;margin:12px 0 6px;">Caption language</label>
+            <select class="season-dropdown" id="caption-language" style="margin-bottom:10px;"></select>
+            <button class="auth-submit" id="caption-search-button" type="button">Find captions for this video</button>
+            <button class="auth-submit" id="caption-series-button" type="button" style="margin-top:8px;">Download for all released episodes</button>
+            <div class="caption-results" id="caption-results"></div>
+        </div>
+    </div>
 </div>
 
 <main class="view-container">
@@ -553,6 +578,7 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
                     <div class="watch-actions-row">
                         <div id="watched-indicator"></div>
                         <div id="library-indicator"></div>
+                        <button class="nav-btn" id="caption-open-button" type="button" onclick="app.showCaptionModal()">Download Captions</button>
                     </div>
                     <div id="auto-mark-status"></div>
                     <div class="kbd-hint" id="kbd-hint"></div>
@@ -574,6 +600,29 @@ var PAGE_SIZE = 25;                 // 5 x 5 grid
 var TRENDING_MAX_TMDB_PAGES = 25;
 var WATCHED_AT = 0.8;               // mark as watched at 80%
 var CONTINUE_MIN_SECONDS = 60;      // show in "Continue Watching" after 1 minute of playback
+var OPENSUBTITLES_BASE = 'https://api.opensubtitles.com/api/v1';
+var OPENSUBTITLES_KEY_STORAGE = 'cinestream_opensubtitles_api_key_v1';
+var OPENSUBTITLES_LINK_CACHE_MS = 150 * 60 * 1000;
+var OPENSUBTITLES_VTT_FORMAT = 'webvtt';
+var EXTERNAL_CAPTIONS_STORAGE = 'cinestream_external_captions_v1';
+var OPENSUBTITLES_LANGUAGES = [
+    ['af', 'Afrikaans'], ['sq', 'Albanian'], ['ar', 'Arabic'], ['hy', 'Armenian'],
+    ['az', 'Azerbaijani'], ['eu', 'Basque'], ['bn', 'Bengali'], ['bs', 'Bosnian'],
+    ['bg', 'Bulgarian'], ['my', 'Burmese'], ['ca', 'Catalan'], ['zh', 'Chinese'],
+    ['hr', 'Croatian'], ['cs', 'Czech'], ['da', 'Danish'], ['nl', 'Dutch'],
+    ['en', 'English'], ['eo', 'Esperanto'], ['et', 'Estonian'], ['fa', 'Persian'],
+    ['fi', 'Finnish'], ['fr', 'French'], ['gl', 'Galician'], ['ka', 'Georgian'],
+    ['de', 'German'], ['el', 'Greek'], ['he', 'Hebrew'], ['hi', 'Hindi'],
+    ['hu', 'Hungarian'], ['is', 'Icelandic'], ['id', 'Indonesian'], ['it', 'Italian'],
+    ['ja', 'Japanese'], ['jv', 'Javanese'], ['ko', 'Korean'], ['ku', 'Kurdish'],
+    ['lv', 'Latvian'], ['lt', 'Lithuanian'], ['mk', 'Macedonian'], ['ms', 'Malay'],
+    ['ml', 'Malayalam'], ['mn', 'Mongolian'], ['no', 'Norwegian'], ['pl', 'Polish'],
+    ['pt', 'Portuguese'], ['pb', 'Portuguese (Brazil)'], ['ro', 'Romanian'], ['ru', 'Russian'],
+    ['sr', 'Serbian'], ['si', 'Sinhala'], ['sk', 'Slovak'], ['sl', 'Slovenian'],
+    ['es', 'Spanish'], ['sv', 'Swedish'], ['tl', 'Tagalog'], ['ta', 'Tamil'],
+    ['te', 'Telugu'], ['th', 'Thai'], ['tr', 'Turkish'], ['uk', 'Ukrainian'],
+    ['ur', 'Urdu'], ['vi', 'Vietnamese'], ['zt', 'Chinese (Traditional)']
+];
 
 // ============================================================
 // === VIDEO SERVERS ===
@@ -594,7 +643,7 @@ var VIDEO_SERVERS = [
             var base = type === 'tv'
                 ? 'https://vidlink.pro/tv/' + tmdbId + '/' + season + '/' + episode
                 : 'https://vidlink.pro/movie/' + tmdbId;
-            return base + '?icons=vid&nextbutton=true&poster=true&player=jw&title=true&autoplay=false';
+            return base + '?icons=vid&nextbutton=true&poster=true&title=true&autoplay=false';
         }
     },
     {
@@ -603,6 +652,15 @@ var VIDEO_SERVERS = [
             return type === 'tv'
                 ? 'https://vidsrc.to/embed/tv/' + tmdbId + '/' + season + '/' + episode
                 : 'https://vidsrc.to/embed/movie/' + tmdbId;
+        }
+    },
+    {
+        id: 'vidlink-captions', name: 'Server 3 (Captions)', resumeParam: 'startAt', supportsExternalSubtitles: true,
+        buildUrl: function(type, tmdbId, season, episode) {
+            var base = type === 'tv'
+                ? 'https://vidlink.pro/tv/' + tmdbId + '/' + season + '/' + episode
+                : 'https://vidlink.pro/movie/' + tmdbId;
+            return base + '?icons=vid&nextbutton=false&poster=true&title=true&autoplay=false';
         }
     }
 ];
@@ -685,6 +743,8 @@ function CineStreamApp() {
     this._estTimer = null;
     this._stuckTimer = null;
     this._stuckHideTimer = null;
+    this._iframeLoadGeneration = 0;
+    this.externalCaptions = this._loadExternalCaptions();
 
     // watch together
     this.wtRoomCode = null; this.wtIsHost = false; this.wtRoomData = null;
@@ -715,6 +775,11 @@ P.initElements = function() {
     this.restoreOverlay = $('restore-overlay');
     this.authButtons = $('auth-buttons'); this.userMenu = $('user-menu'); this.usernameDisplay = $('username-display'); this.userDropdown = $('user-dropdown');
     this.randomButton = $('random-btn'); this.randomModal = $('random-modal'); this.randomContent = $('random-content');
+    this.captionModal = $('caption-modal'); this.captionApiKeyInput = $('caption-api-key');
+    this.captionStatus = $('caption-status'); this.captionControls = $('caption-controls');
+    this.captionLanguage = $('caption-language'); this.captionResults = $('caption-results');
+    this.captionSaveKeyButton = $('caption-save-key'); this.captionSearchButton = $('caption-search-button');
+    this.captionSeriesButton = $('caption-series-button');
     this.libraryButton = $('library-btn');
     this.authModal = $('auth-modal'); this.authUsername = $('auth-username'); this.authPassword = $('auth-password');
     this.authSubmitBtn = $('auth-submit-btn'); this.authError = $('auth-error');
@@ -742,6 +807,14 @@ P.initListeners = function() {
     this.authModal.addEventListener('click', function(e) { if (e.target === self.authModal) self.hideAuthModal(); });
     this.wtModal.addEventListener('click', function(e) { if (e.target === self.wtModal) self.hideWTModal(); });
     this.randomModal.addEventListener('click', function(e) { if (e.target === self.randomModal) self.hideRandomModal(); });
+    this.captionModal.addEventListener('click', function(e) { if (e.target === self.captionModal) self.hideCaptionModal(); });
+    this.captionSaveKeyButton.addEventListener('click', function() { self.saveOpenSubtitlesKey(); });
+    this.captionSearchButton.addEventListener('click', function() { self.searchActiveCaption(); });
+    this.captionSeriesButton.addEventListener('click', function() { self.addCaptionsForSeries(); });
+    this.captionResults.addEventListener('click', function(e) {
+        var button = e.target.closest('[data-caption-file-id]');
+        if (button && !button.disabled) self.addSelectedCaption(button);
+    });
     document.getElementById('random-close').addEventListener('click', function() { self.hideRandomModal(); });
     this.randomButton.addEventListener('click', function() { self.showRandomModal(); });
     this.libraryButton.addEventListener('click', function() { self.openLibraryView(); });
@@ -802,7 +875,7 @@ P.initListeners = function() {
         if (e.key === 'F11') { e.preventDefault(); self.toggleFullscreenMode(); return; }
         if (e.key === 'Escape') {
             if (self._fsOn && !document.querySelector('.modal-overlay.open')) self.toggleFullscreenMode(false);
-            self.hideAuthModal(); self.hideWTModal(); self.hideRandomModal(); return;
+            self.hideAuthModal(); self.hideWTModal(); self.hideRandomModal(); self.hideCaptionModal(); return;
         }
         var tag = (e.target && e.target.tagName) || '';
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -958,6 +1031,384 @@ P.api = function(url, opts) {
 
 P.tmdb = function(url) {
     return fetch('https://api.themoviedb.org/3' + url + '&api_key=' + this.apiKey).then(function(r) { return r.json(); }).catch(function() { return null; });
+};
+
+P._loadExternalCaptions = function() {
+    try {
+        var stored = JSON.parse(localStorage.getItem(EXTERNAL_CAPTIONS_STORAGE) || '{}');
+        return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+    } catch (error) {
+        console.error('Could not read saved external captions:', error);
+        return {};
+    }
+};
+P._saveExternalCaptions = function() {
+    try {
+        localStorage.setItem(EXTERNAL_CAPTIONS_STORAGE, JSON.stringify(this.externalCaptions));
+    } catch (error) {
+        console.error('Could not save external captions:', error);
+        throw error;
+    }
+};
+P._captionTargetKey = function(type, id, season, episode) {
+    return type === 'tv' ? 'tv:' + id + ':' + season + ':' + episode : 'movie:' + id;
+};
+P._activeCaptionTarget = function() {
+    if (!this.activeMedia) return null;
+    return {
+        key: this._captionTargetKey(this.activeMedia.media_type, this.activeMedia.id, this.activeSeason, this.activeEpisode),
+        type: this.activeMedia.media_type,
+        id: this.activeMedia.id,
+        season: this.activeMedia.media_type === 'tv' ? this.activeSeason : null,
+        episode: this.activeMedia.media_type === 'tv' ? this.activeEpisode : null
+    };
+};
+P.openSubtitlesRequest = function(path, options) {
+    var key = localStorage.getItem(OPENSUBTITLES_KEY_STORAGE);
+    if (!key) return Promise.reject(new Error('Save your OpenSubtitles API key first.'));
+    var opts = Object.assign({ method: 'GET' }, options || {});
+    opts.headers = Object.assign({ 'Api-Key': key, 'Accept': 'application/json' }, opts.headers || {});
+    if (opts.body && typeof opts.body !== 'string') {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(opts.body);
+    }
+    return fetch(OPENSUBTITLES_BASE + path, opts).then(function(response) {
+        return response.text().then(function(text) {
+            var data;
+            try { data = text ? JSON.parse(text) : {}; }
+            catch (error) { throw new Error('OpenSubtitles returned an invalid response.'); }
+            if (!response.ok || data.error || data.message && response.status >= 400) {
+                var detail = data.message || data.error || 'HTTP ' + response.status;
+                var requestError = new Error('OpenSubtitles request failed: ' + detail);
+                requestError.status = response.status;
+                requestError.payload = data;
+                throw requestError;
+            }
+            return data;
+        });
+    });
+};
+P.loadCaptionLanguages = function() {
+    var languages = OPENSUBTITLES_LANGUAGES.slice().sort(function(a, b) {
+        if (a[0] === 'mk') return -1;
+        if (b[0] === 'mk') return 1;
+        return a[1].localeCompare(b[1]);
+    });
+    this.captionLanguage.innerHTML = languages.map(function(language) {
+        return '<option value="' + esc(language[0]) + '">' + esc(language[1]) + '</option>';
+    }).join('');
+    this.captionLanguage.value = 'mk';
+    this.captionStatus.textContent = this.activeMedia ? 'Macedonian is selected by default.' : 'API key saved. Open a movie or series to add captions.';
+};
+P.showCaptionModal = function() {
+    this.userDropdown.classList.remove('open');
+    this.captionApiKeyInput.value = localStorage.getItem(OPENSUBTITLES_KEY_STORAGE) || '';
+    this.captionControls.classList.toggle('hidden', !this.captionApiKeyInput.value || !this.activeMedia);
+    this.captionSeriesButton.classList.toggle('hidden', !this.activeMedia || this.activeMedia.media_type !== 'tv');
+    this.captionResults.innerHTML = '';
+    this.captionModal.classList.add('open');
+    if (!this.captionApiKeyInput.value) this.captionStatus.textContent = 'An OpenSubtitles API key is required.';
+    else if (!this.activeMedia) this.captionStatus.textContent = 'Open a movie or series before searching for captions.';
+    else this.loadCaptionLanguages();
+};
+P.hideCaptionModal = function() { this.captionModal.classList.remove('open'); };
+P.saveOpenSubtitlesKey = function() {
+    var key = this.captionApiKeyInput.value.trim();
+    if (!key) {
+        this.captionStatus.textContent = 'Enter your OpenSubtitles API key.';
+        return;
+    }
+    try {
+        localStorage.setItem(OPENSUBTITLES_KEY_STORAGE, key);
+    } catch (error) {
+        console.error('Could not save OpenSubtitles API key:', error);
+        this.captionStatus.textContent = 'Could not save the API key on this device.';
+        return;
+    }
+    this.captionControls.classList.toggle('hidden', !this.activeMedia);
+    this.captionSeriesButton.classList.toggle('hidden', !this.activeMedia || this.activeMedia.media_type !== 'tv');
+    this.loadCaptionLanguages();
+};
+P._searchCaptionFiles = function(type, id, language, season, episode) {
+    var params = new URLSearchParams({
+        tmdb_id: String(id),
+        type: type === 'tv' ? 'episode' : 'movie',
+        languages: String(language).toLowerCase()
+    });
+    if (type === 'tv') {
+        params.set('season_number', String(season));
+        params.set('episode_number', String(episode));
+    }
+    return this.openSubtitlesRequest('/subtitles?' + params.toString()).then(function(response) {
+        if (!Array.isArray(response.data)) throw new Error('OpenSubtitles returned an unexpected subtitle search response.');
+        var files = [];
+        response.data.forEach(function(subtitle) {
+            var attributes = subtitle && subtitle.attributes || {};
+            (attributes.files || []).forEach(function(file) {
+                if (!file.file_id) return;
+                files.push({
+                    provider: 'opensubtitles',
+                    fileId: String(file.file_id),
+                    fileName: file.file_name || 'Subtitle file',
+                    language: attributes.language || language,
+                    format: 'vtt',
+                    downloadUrl: '',
+                    release: attributes.release || (attributes.feature_details && attributes.feature_details.title) || ''
+                });
+            });
+        });
+        return files;
+    });
+};
+P._downloadOpenSubtitle = function(caption) {
+    var fileId = Number(caption && caption.fileId);
+    if (!isFinite(fileId) || fileId <= 0) return Promise.reject(new Error('The saved OpenSubtitles file ID is invalid.'));
+    return this.openSubtitlesRequest('/download', {
+        method: 'POST',
+        body: {
+            file_id: fileId,
+            sub_format: OPENSUBTITLES_VTT_FORMAT
+        }
+    }).then(function(response) {
+        if (!response || typeof response.link !== 'string') throw new Error('OpenSubtitles did not return a download link.');
+        var link;
+        try { link = new URL(response.link); }
+        catch (error) { throw new Error('OpenSubtitles returned an invalid download link.'); }
+        if (link.protocol !== 'https:' || /\.vtt\.vtt(?:[?#]|$)/i.test(link.href)) {
+            throw new Error('OpenSubtitles returned a link that is not a valid WebVTT download.');
+        }
+        return { url: link.href, expiresAt: Date.now() + OPENSUBTITLES_LINK_CACHE_MS };
+    });
+};
+P._validateOpenSubtitleFile = function(url) {
+    return fetch(url, { method: 'GET', cache: 'no-store' }).then(function(response) {
+        if (!response.ok) throw new Error('OpenSubtitles subtitle file returned HTTP ' + response.status + '.');
+        var contentType = response.headers.get('content-type') || '';
+        return response.text().then(function(text) {
+            var subtitleText = text.replace(/^\uFEFF/, '').replace(/^\s+/, '');
+            var isVtt = /^WEBVTT(?:\s|$)/i.test(subtitleText);
+            var hasVttCue = /(?:\d{2,}:)?\d{2}:\d{2}\.\d{3}\s+-->\s+(?:\d{2,}:)?\d{2}:\d{2}\.\d{3}/.test(subtitleText);
+            var hasSrtCue = /(?:^|\r?\n)(?:\d+\r?\n)?\d{1,2}:\d{2}:\d{2},\d{3}\s+-->\s+\d{1,2}:\d{2}:\d{2},\d{3}/.test(subtitleText);
+            if (isVtt && hasVttCue) {
+                if (!/(?:text\/vtt|application\/vtt|^text\/plain(?:\s*;|$))/i.test(contentType)) {
+                    throw new Error('OpenSubtitles returned WebVTT with an unsupported content type. Vidlink may reject this file.');
+                }
+                return { format: 'vtt', contentType: contentType };
+            }
+            if (hasSrtCue) return { format: 'srt', contentType: contentType };
+            var detail = /^an error occurr?ed\b/i.test(subtitleText)
+                ? 'OpenSubtitles returned a download/conversion error instead of subtitle text.'
+                : /^\s*</.test(subtitleText)
+                    ? 'OpenSubtitles returned an HTML error page instead of a subtitle file.'
+                    : isVtt
+                        ? 'The OpenSubtitles WebVTT file contains no valid timed captions.'
+                        : 'OpenSubtitles returned a non-VTT, non-SRT file.';
+            throw new Error(detail + ' The file was not added.');
+        });
+    }).catch(function(error) {
+        if (error && error.name === 'TypeError') {
+            throw new Error('Could not verify the OpenSubtitles file from this app because of a network or CORS error.');
+        }
+        throw error;
+    });
+};
+P._fetchCaptionVttUrl = function(caption) {
+    if (caption && caption.provider === 'subdl' &&
+        this._isUsableCaptionUrl(caption.downloadUrl, caption.format)) return Promise.resolve(caption.downloadUrl);
+    if (caption && caption.provider !== 'opensubtitles' && caption.downloadUrl && caption.urlExpiresAt > Date.now() &&
+        this._isUsableCaptionUrl(caption.downloadUrl, caption.format)) return Promise.resolve(caption.downloadUrl);
+    if (!caption || caption.provider !== 'opensubtitles') {
+        return Promise.reject(new Error('This saved caption link is no longer usable. Search OpenSubtitles and add the caption again.'));
+    }
+    if (caption.downloadUrl && caption.urlExpiresAt > Date.now() + 30000 &&
+        caption.validatedAt > Date.now() - OPENSUBTITLES_LINK_CACHE_MS &&
+        this._isUsableCaptionUrl(caption.downloadUrl, caption.format || 'vtt')) return Promise.resolve(caption.downloadUrl);
+    var self = this;
+    var downloadPromise = caption.downloadUrl && caption.urlExpiresAt > Date.now() + 30000 &&
+        this._isUsableCaptionUrl(caption.downloadUrl, caption.format || 'vtt')
+        ? Promise.resolve({
+            url: caption.downloadUrl,
+            expiresAt: caption.urlExpiresAt,
+            format: caption.format,
+            contentType: caption.contentType
+        })
+        : this._downloadOpenSubtitle(caption);
+    return downloadPromise.then(function(download) {
+        return self._validateOpenSubtitleFile(download.url).then(function(result) {
+            download.format = result.format;
+            download.contentType = result.contentType;
+            return download;
+        });
+    }).then(function(download) {
+        caption.downloadUrl = download.url;
+        caption.urlExpiresAt = download.expiresAt;
+        caption.format = download.format;
+        caption.contentType = download.contentType;
+        caption.validatedAt = Date.now();
+        Object.keys(self.externalCaptions).some(function(key) {
+            if (self.externalCaptions[key] !== caption) return false;
+            self._saveExternalCaptions();
+            return true;
+        });
+        return download.url;
+    });
+};
+P._isUsableCaptionUrl = function(url, format) {
+    var fileFormat = String(format || '').toLowerCase();
+    return typeof url === 'string' && /^https:\/\//i.test(url) &&
+        (fileFormat === 'vtt' || fileFormat === 'webvtt' || fileFormat === 'srt' ||
+            /\.(?:vtt|srt)(?:[?#]|$)/i.test(url)) &&
+        !/\.vtt\.vtt(?:[?#]|$)/i.test(url);
+};
+P._assignExternalCaption = function(file, target, languageName, reloadPlayer) {
+    var self = this;
+    return this._fetchCaptionVttUrl(file).then(function(url) {
+        var previous = self.externalCaptions[target.key];
+        self.externalCaptions[target.key] = {
+            provider: file.provider || 'legacy',
+            fileId: file.fileId,
+            language: file.language,
+            label: languageName,
+            fileName: file.fileName,
+            format: file.format || 'vtt',
+            contentType: file.contentType || null,
+            downloadUrl: url,
+            urlExpiresAt: file.urlExpiresAt || null,
+            validatedAt: file.validatedAt || null
+        };
+        try { self._saveExternalCaptions(); }
+        catch (error) {
+            if (previous) self.externalCaptions[target.key] = previous;
+            else delete self.externalCaptions[target.key];
+            throw error;
+        }
+        var activeTarget = self._activeCaptionTarget();
+        if (reloadPlayer && activeTarget && activeTarget.key === target.key) self._activateCaptionServer();
+        return url;
+    });
+};
+P._activateCaptionServer = function() {
+    this.activeServerId = 'vidlink-captions';
+    localStorage.setItem('cinestream_server', this.activeServerId);
+    if (!this._lastIframeArgs) return;
+    var track = this.track;
+    this._setIframeSrc(this._lastIframeArgs.type, this._lastIframeArgs.id, this._lastIframeArgs.season, this._lastIframeArgs.episode, true, track && track.lastCur > 30 ? track.lastCur : 0);
+};
+P.searchActiveCaption = function() {
+    var self = this, target = this._activeCaptionTarget(), language = this.captionLanguage.value;
+    if (!target || !language) return;
+    this.captionSearchButton.disabled = true;
+    this.captionResults.innerHTML = '';
+    this.captionStatus.textContent = 'Searching OpenSubtitles...';
+    this._searchCaptionFiles(target.type, target.id, language, target.season, target.episode).then(function(files) {
+        if (!files.length) {
+            self.captionStatus.textContent = 'No captions found for this title and language.';
+            return;
+        }
+        var languageName = self.captionLanguage.options[self.captionLanguage.selectedIndex].text;
+        self.captionResults.innerHTML = files.slice(0, 10).map(function(file) {
+            var detail = [file.release, file.fileName].filter(Boolean).join(' · ');
+            return '<div class="caption-result"><div class="caption-result-info"><strong>' + esc(languageName) + '</strong>' + esc(detail) + '</div>' +
+                '<button type="button" class="nav-btn" data-caption-file-id="' + esc(file.fileId) + '" data-caption-language="' + esc(file.language) +
+                '" data-caption-label="' + esc(languageName) + '" data-caption-name="' + esc(file.fileName) + '" data-caption-url="' +
+                esc(file.downloadUrl) + '" data-caption-format="' + esc(file.format) + '">Add</button></div>';
+        }).join('');
+        self.captionStatus.textContent = 'Choose a caption file to add it to this video.';
+    }).catch(function(error) {
+        console.error('Caption search failed:', error);
+        self.captionStatus.textContent = error.message;
+    }).then(function() { self.captionSearchButton.disabled = false; });
+};
+P.addSelectedCaption = function(button) {
+    var self = this, target = this._activeCaptionTarget();
+    if (!target) return;
+    button.disabled = true;
+    this.captionStatus.textContent = 'Adding caption track...';
+    var file = {
+        provider: 'opensubtitles',
+        fileId: button.dataset.captionFileId,
+        language: button.dataset.captionLanguage,
+        fileName: button.dataset.captionName,
+        format: button.dataset.captionFormat,
+        downloadUrl: button.dataset.captionUrl
+    };
+    this._assignExternalCaption(file, target, button.dataset.captionLabel, true).then(function() {
+        var format = String(file.format || 'vtt').toUpperCase();
+        self.captionStatus.textContent = format === 'SRT'
+            ? 'Caption added as SRT. Vidlink may require VTT for captions to display.'
+            : /^text\/plain(?:\s*;|$)/i.test(file.contentType || '')
+                ? 'VTT file added, but OpenSubtitles serves it as text/plain. Vidlink may reject it.'
+            : 'Caption added. Playback switched to Server 3 (Captions).';
+        self.toast('External ' + format + ' caption added', 'success');
+    }).catch(function(error) {
+        console.error('Could not add external caption:', error);
+        self.captionStatus.textContent = error.message;
+        button.disabled = false;
+    });
+};
+P.addCaptionsForSeries = function() {
+    var self = this, media = this.activeMedia, language = this.captionLanguage.value;
+    if (!media || media.media_type !== 'tv' || !language) return;
+    var languageName = this.captionLanguage.options[this.captionLanguage.selectedIndex].text;
+    var seasons = (this.currentSeriesDetails && this.currentSeriesDetails.seasons || []).filter(function(season) {
+        return season.season_number > 0;
+    });
+    if (!seasons.length) {
+        this.captionStatus.textContent = 'No released seasons are available.';
+        return;
+    }
+    this.captionSearchButton.disabled = true;
+    this.captionSeriesButton.disabled = true;
+    this.captionResults.innerHTML = '';
+    this.captionStatus.textContent = 'Loading released episode list...';
+    Promise.all(seasons.map(function(season) {
+        return self.tmdb('/tv/' + media.id + '/season/' + season.season_number + '?language=en-US').then(function(data) {
+            if (!data || !data.episodes) throw new Error('Could not load season ' + season.season_number + '.');
+            return data.episodes.filter(function(ep) {
+                return ep.episode_type !== 'clip' && self._isReleasedDate(ep.air_date);
+            }).map(function(ep) {
+                return { season: season.season_number, episode: ep.episode_number };
+            });
+        });
+    })).then(function(seasonEpisodes) {
+        var episodes = [].concat.apply([], seasonEpisodes), added = 0, missing = 0, failed = 0, index = 0, stoppedReason = '';
+        if (!episodes.length) throw new Error('There are no released episodes to search.');
+        function next() {
+            if (index >= episodes.length) {
+                self.captionSearchButton.disabled = false;
+                self.captionSeriesButton.disabled = false;
+                self.captionStatus.textContent = 'Added captions to ' + added + ' of ' + episodes.length + ' episodes; no match: ' + missing + '; errors: ' + failed + '.' +
+                    (stoppedReason ? ' Stopped: ' + stoppedReason : '');
+                var activeTarget = self._activeCaptionTarget();
+                if (added && self.activeMedia && self.activeMedia.media_type === 'tv' && self.activeMedia.id === media.id &&
+                    activeTarget && self.externalCaptions[activeTarget.key]) self._activateCaptionServer();
+                if (stoppedReason) self.toast('OpenSubtitles download limit reached; stopped the series batch.', 'error');
+                else if (failed) self.toast('Some episode captions could not be added. See the captions panel for the summary.', 'error');
+                else self.toast('Added captions for ' + added + ' episodes', 'success');
+                return;
+            }
+            var ep = episodes[index++];
+            self.captionStatus.textContent = 'Searching episode ' + index + ' of ' + episodes.length + ' (S' + ep.season + ' E' + ep.episode + ')...';
+            self._searchCaptionFiles('tv', media.id, language, ep.season, ep.episode).then(function(files) {
+                if (!files.length) { missing++; return; }
+                var target = { key: self._captionTargetKey('tv', media.id, ep.season, ep.episode) };
+                return self._assignExternalCaption(files[0], target, languageName, false).then(function() { added++; });
+            }).catch(function(error) {
+                failed++;
+                console.error('Could not add captions for S' + ep.season + ' E' + ep.episode + ':', error);
+                if (error.status === 429 || /quota|allowed .* subtitles/i.test(error.message)) {
+                    stoppedReason = error.message;
+                    index = episodes.length;
+                }
+            }).then(next);
+        }
+        next();
+    }).catch(function(error) {
+        console.error('Series caption download failed:', error);
+        self.captionStatus.textContent = error.message;
+        self.captionSearchButton.disabled = false;
+        self.captionSeriesButton.disabled = false;
+    });
 };
 
 /* ---------------- Auth ---------------- */
@@ -1825,10 +2276,33 @@ P.getActiveServer = function() {
 };
 P._setIframeSrc = function(type, id, season, episode, forceReload, resumeSeconds) {
     this._lastIframeArgs = { type: type, id: id, season: season, episode: episode };
-    var server = this.getActiveServer(), url = server.buildUrl(type, id, season, episode);
-    if (server.resumeParam && resumeSeconds && resumeSeconds > 0) url += (url.indexOf('?') === -1 ? '?' : '&') + server.resumeParam + '=' + Math.floor(resumeSeconds);
-    if (forceReload) url += (url.indexOf('?') === -1 ? '?' : '&') + '_r=' + Date.now();
-    this.videoIframe.src = url;
+    var self = this, server = this.getActiveServer(), url = server.buildUrl(type, id, season, episode);
+    var generation = ++this._iframeLoadGeneration;
+    var caption = server.supportsExternalSubtitles
+        ? this.externalCaptions[this._captionTargetKey(type, id, season, episode)]
+        : null;
+    function loadPlayer(captionUrl) {
+        if (generation !== self._iframeLoadGeneration) return;
+        var src = url, separator = src.indexOf('?') === -1 ? '?' : '&';
+        if (server.resumeParam && resumeSeconds && resumeSeconds > 0) {
+            src += separator + server.resumeParam + '=' + Math.floor(resumeSeconds);
+            separator = '&';
+        }
+        if (captionUrl) {
+            src += separator + 'sub_file=' + encodeURIComponent(captionUrl) +
+                '&sub_label=' + encodeURIComponent(caption.label || 'External Subtitle');
+            separator = '&';
+        }
+        if (forceReload) src += separator + '_r=' + Date.now();
+        self.videoIframe.src = src;
+    }
+    if (caption) {
+        this._fetchCaptionVttUrl(caption).then(loadPlayer).catch(function(error) {
+            console.error('Could not load the saved external caption:', error);
+            if (generation === self._iframeLoadGeneration) self.toast('Could not load the saved external caption: ' + error.message, 'error');
+            loadPlayer(null);
+        });
+    } else loadPlayer(null);
     this.renderServerSelector();
 };
 P.renderServerSelector = function() {

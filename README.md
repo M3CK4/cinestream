@@ -79,6 +79,23 @@ cargo tauri icon path/to/any-square-logo.png   # generates the required icons
 cargo tauri dev                                 # desktop window
 ```
 
+## External captions
+
+Open a movie or series and choose **Download Captions**. Get an API key from
+<https://www.opensubtitles.com/en/consumers> and save it locally on this device.
+Select a language (Macedonian is selected by default), then search the current
+movie/episode or add captions for all released episodes. Series episodes are
+processed one at a time and stop if the account's download limit is reached.
+
+The app requests WebVTT download links from OpenSubtitles, verifies that each
+response contains valid timed VTT or SRT captions, then passes the file to
+**Server 3 (Captions)** using Vidlink's `sub_file` and `sub_label` parameters.
+SRT and VTT served as `text/plain` are passed through for testing, though Vidlink
+may require VTT with a `text/vtt` content type. The app cannot change the
+provider's response headers. Links are cached locally for 150 minutes to avoid
+repeat downloads. Availability and download limits depend on the OpenSubtitles
+account and subtitle uploads. Server 1 and Server 2 remain unchanged.
+
 ## 5. Android
 
 ```
