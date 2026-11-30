@@ -18,8 +18,12 @@ fn main() {
             .unwrap_or_else(|error| panic!("Could not read {}: {error}", env_path.display()));
     }
 
-    let api_base = required_url("CINESTREAM_API_BASE");
-    let share_base = required_url("CINESTREAM_SHARE_BASE");
+    // Optional: when these are empty the app runs fully offline and keeps all
+    // progress (watched, continue watching, library, history) in local storage.
+    // Set them to a deployed cinestream-api worker URL to enable accounts and
+    // Watch Together.
+    let api_base = optional_url("CINESTREAM_API_BASE");
+    let share_base = optional_url("CINESTREAM_SHARE_BASE");
     println!("cargo:rustc-env=CINESTREAM_API_BASE={api_base}");
     let frontend_config = serde_json::json!({
         "apiBase": api_base,
@@ -35,13 +39,15 @@ fn main() {
     tauri_build::build()
 }
 
-fn required_url(name: &str) -> String {
-    let value = env::var(name)
-        .unwrap_or_else(|_| panic!("Set {name} in cinestream-app/.env or the build environment."));
+fn optional_url(name: &str) -> String {
+    let value = env::var(name).unwrap_or_default();
     let value = value.trim().trim_end_matches('/').to_string();
 
+    if value.is_empty() {
+        return value;
+    }
     if !(value.starts_with("https://") || value.starts_with("http://")) {
-        panic!("{name} must be an http:// or https:// URL.");
+        panic!("{name} must be an http:// or https:// URL (or left empty for offline mode).");
     }
 
     value

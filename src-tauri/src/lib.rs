@@ -1,12 +1,15 @@
 mod adblock;
+mod anime;
 use tauri::Manager;
+
+use tauri::http::header::CONTENT_TYPE;
+use tauri::http::{Response, StatusCode};
 
 #[cfg(all(desktop, not(debug_assertions)))]
 use tauri_plugin_updater::UpdaterExt;
 
 #[cfg(windows)]
 use windows::{
-    core::w,
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
         UI::{
@@ -16,6 +19,7 @@ use windows::{
             },
         },
     },
+    core::w,
 };
 
 #[cfg(windows)]
@@ -111,6 +115,25 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(adblock::AdBlocker::new())
+        // Manga page image proxy (Referer-restricted CDNs, e.g. MangaPill).
+        // mangaimg://... on Linux/macOS, http://mangaimg.localhost/... on Windows.
+        .register_uri_scheme_protocol(
+            "mangaimg",
+            |_context, request| match handle_mangaimg_request(&request.uri().to_string()) {
+                Ok((bytes, content_type)) => Response::builder()
+                    .status(StatusCode::OK)
+                    .header(CONTENT_TYPE, content_type)
+                    .header("Cache-Control", "public, max-age=86400")
+                    .header("Access-Control-Allow-Origin", "*")
+                    .body(bytes)
+                    .unwrap_or_else(|_| error_response()),
+                Err(_) => Response::builder()
+                    .status(StatusCode::BAD_GATEWAY)
+                    .header("Access-Control-Allow-Origin", "*")
+                    .body(Vec::new())
+                    .unwrap_or_else(|_| error_response()),
+            },
+        )
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("iframe-adblocker")
                 .js_init_script_on_all_frames(adblock::initialization_script())
@@ -149,7 +172,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             check_for_updates,
             install_update,
-            should_block_request
+            should_block_request,
+            anime::mangapill_full_chapters,
+            anime::mangapill_chapter_pages,
+            anime::mangadex_request,
+            anime::filler_list
         ]);
 
     #[cfg(desktop)]
@@ -158,6 +185,23 @@ pub fn run() {
     builder
         .run(tauri::generate_context!())
         .expect("error while running CineStream");
+}
+
+fn error_response() -> Response<Vec<u8>> {
+    Response::builder()
+        .status(StatusCode::INTERNAL_SERVER_ERROR)
+        .body(Vec::new())
+        .unwrap_or_else(|_| Response::new(Vec::new()))
+}
+
+fn handle_mangaimg_request(uri: &str) -> Result<(Vec<u8>, String), String> {
+    let parsed = tauri::Url::parse(uri).map_err(|error| error.to_string())?;
+    let image_url = parsed
+        .query_pairs()
+        .find(|(key, _)| key == "url")
+        .map(|(_, value)| value.into_owned())
+        .ok_or_else(|| "Missing url parameter".to_string())?;
+    tauri::async_runtime::block_on(anime::proxy_image(&image_url))
 }
 
 #[tauri::command]

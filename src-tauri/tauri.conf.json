@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "CineStream",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.cinestream.app",
   "build": {
     "frontendDist": "../ui"
@@ -11,7 +11,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "CineStream",
+        "title": "CineStream - Movies, Series & Anime",
         "width": 1280,
         "height": 800,
         "maximized": true,
@@ -25,20 +25,20 @@
   },
   "bundle": {
     "active": true,
-    "createUpdaterArtifacts": true,
+    "createUpdaterArtifacts": false,
     "targets": "all",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
-      "icons/icon.png"
+      "icons/icon.png",
+      "icons/icon.ico"
     ]
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY3NDM0NzBEMTc2MjdENkMKUldSc2ZXSVhEVWREWitOVnRZS3g2NWxZVHdHa0RlTW43bXFHWlBMVXFWN1QyTC8vYWppZlRiRm0K",
-      "requireSignedVersion": true,
+      "pubkey": "YOUR_PUBLIC_KEY_HERE",
       "endpoints": [
-        "https://github.com/M3CK4/cinestream/releases/latest/download/latest.json"
+        "https://github.com/M3CK4/cinestream-app/releases/latest/download/latest.json"
       ]
     }
   }
