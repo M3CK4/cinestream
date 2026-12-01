@@ -1,5 +1,10 @@
+mod accounts;
 mod adblock;
+mod anime;
 use tauri::Manager;
+
+use tauri::http::header::CONTENT_TYPE;
+use tauri::http::{Response, StatusCode};
 
 #[cfg(all(desktop, not(debug_assertions)))]
 use tauri_plugin_updater::UpdaterExt;
@@ -111,12 +116,41 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(adblock::AdBlocker::new())
+        // Manga page image proxy (Referer-restricted CDNs, e.g. MangaPill).
+        // mangaimg://... on Linux/macOS, http://mangaimg.localhost/... on Windows.
+        .register_uri_scheme_protocol("mangaimg", |_context, request| {
+            // `http::Uri` has no `as_str()` (that's on its Authority/PathAndQuery
+            // parts) — it only implements Display, so round-trip via to_string().
+            let uri = request.uri().to_string();
+            match handle_mangaimg_request(&uri) {
+                Ok((bytes, content_type)) => Response::builder()
+                    .status(StatusCode::OK)
+                    .header(CONTENT_TYPE, content_type)
+                    .header("Cache-Control", "public, max-age=86400")
+                    .header("Access-Control-Allow-Origin", "*")
+                    .body(bytes)
+                    .unwrap_or_else(|_| error_response()),
+                Err(_) => Response::builder()
+                    .status(StatusCode::BAD_GATEWAY)
+                    .header("Access-Control-Allow-Origin", "*")
+                    .body(Vec::new())
+                    .unwrap_or_else(|_| error_response()),
+            }
+        })
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("iframe-adblocker")
                 .js_init_script_on_all_frames(adblock::initialization_script())
                 .build(),
         )
         .setup(|app| {
+            // Manga page images are cached on disk (bounded, oldest pruned)
+            // so chapters load instantly after the first view.
+            anime::init_image_cache_dir(app.path().app_cache_dir().ok());
+            // Local account database (Login / Register without a hosted
+            // backend) — one JSON file per device in the app-data directory.
+            app.manage(accounts::AccountStore::new(
+                app.path().app_data_dir().ok().map(|dir| dir.join("accounts.json")),
+            ));
             let window_config = app
                 .config()
                 .app
@@ -149,7 +183,15 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             check_for_updates,
             install_update,
-            should_block_request
+            should_block_request,
+            accounts::auth_register,
+            accounts::auth_login,
+            accounts::auth_me,
+            accounts::auth_logout,
+            anime::mangapill_full_chapters,
+            anime::mangapill_chapter_pages,
+            anime::mangadex_request,
+            anime::filler_list
         ]);
 
     #[cfg(desktop)]
@@ -158,6 +200,23 @@ pub fn run() {
     builder
         .run(tauri::generate_context!())
         .expect("error while running CineStream");
+}
+
+fn error_response() -> Response<Vec<u8>> {
+    Response::builder()
+        .status(StatusCode::INTERNAL_SERVER_ERROR)
+        .body(Vec::new())
+        .unwrap_or_else(|_| Response::new(Vec::new()))
+}
+
+fn handle_mangaimg_request(uri: &str) -> Result<(Vec<u8>, String), String> {
+    let parsed = tauri::Url::parse(uri).map_err(|error| error.to_string())?;
+    let image_url = parsed
+        .query_pairs()
+        .find(|(key, _)| key == "url")
+        .map(|(_, value)| value.into_owned())
+        .ok_or_else(|| "Missing url parameter".to_string())?;
+    tauri::async_runtime::block_on(anime::proxy_image(&image_url))
 }
 
 #[tauri::command]

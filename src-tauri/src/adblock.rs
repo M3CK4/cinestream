@@ -37,6 +37,12 @@ const PETER_LOWE_URL: &str =
     "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext";
 const MAX_FILTER_LIST_SIZE: usize = 16 * 1024 * 1024;
 const TMDB_API_ORIGIN: &str = "https://api.themoviedb.org";
+// The app's own data endpoints must never be treated as ads. Both API bases are
+// optional (offline mode runs with them unset), so read them defensively: the
+// values are embedded by build.rs from `.env` via `cargo:rustc-env` and stay
+// `None` when no `.env` exists — the crate then still compiles and runs.
+const CINESTREAM_API_BASE: Option<&str> = option_env!("CINESTREAM_API_BASE");
+const ANISTREAM_API_BASE: Option<&str> = option_env!("ANISTREAM_API_BASE");
 
 #[derive(Clone)]
 pub struct AdBlocker {
@@ -83,15 +89,22 @@ impl AdBlocker {
 }
 
 fn is_app_api_url(url: &str) -> bool {
-    let url = url.to_ascii_lowercase();
-    [env!("CINESTREAM_API_BASE"), TMDB_API_ORIGIN]
-        .iter()
+    let lowered = url.to_ascii_lowercase();
+    [CINESTREAM_API_BASE, ANISTREAM_API_BASE, Some(TMDB_API_ORIGIN)]
+        .into_iter()
+        .flatten()
+        .map(|base| base.trim().trim_end_matches('/').to_ascii_lowercase())
+        // An empty base (offline mode) would otherwise match every URL.
+        .filter(|base| !base.is_empty())
         .any(|base| {
-            let base = base.trim_end_matches('/');
-            url == base
-                || url.strip_prefix(base).is_some_and(|suffix| {
-                    suffix.starts_with('/') || suffix.starts_with('?') || suffix.starts_with('#')
-                })
+            lowered == base
+                || lowered
+                    .strip_prefix(base.as_str())
+                    .is_some_and(|suffix| {
+                        suffix.starts_with('/')
+                            || suffix.starts_with('?')
+                            || suffix.starts_with('#')
+                    })
         })
 }
 
@@ -365,7 +378,7 @@ pub mod android {
         let _ = BLOCKER.set(blocker);
     }
 
-    #[no_mangle]
+    #[unsafe(no_mangle)]
     pub extern "system" fn Java_com_cinestream_app_AdBlock_shouldBlock<'local>(
         mut env: JNIEnv<'local>,
         _class: JClass<'local>,
@@ -396,7 +409,7 @@ pub mod android {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_app_api_url, is_app_page, AdBlocker};
+    use super::{is_app_api_url, is_app_page, AdBlocker, TMDB_API_ORIGIN};
 
     #[test]
     fn only_app_pages_may_take_over_the_window() {
@@ -472,18 +485,16 @@ mod tests {
                 "GET",
             )
             .unwrap());
-        assert!(is_app_api_url(env!("CINESTREAM_API_BASE")));
+        assert!(is_app_api_url(TMDB_API_ORIGIN));
         assert!(is_app_api_url(&format!(
-            "{}/api/shows",
-            env!("CINESTREAM_API_BASE")
+            "{TMDB_API_ORIGIN}/api/shows"
         )));
         assert!(!is_app_api_url(&format!(
-            "{}.attacker.example",
-            env!("CINESTREAM_API_BASE")
+            "{TMDB_API_ORIGIN}.attacker.example"
         )));
         assert!(!blocker
             .should_block_request(
-                concat!(env!("CINESTREAM_API_BASE"), "/api/shows"),
+                &format!("{TMDB_API_ORIGIN}/api/shows"),
                 "https://cinestream.app/",
                 "xmlhttprequest",
                 "GET",
@@ -518,3 +529,4 @@ mod tests {
             .unwrap());
     }
 }
+
