@@ -205,11 +205,13 @@ see **docs/ANDROID_TV_GUIDE.md** — ready-made signed APKs are in
 one command (`cargo tauri android init` → TV manifest patch → `cargo tauri android build
 --apk` → zipalign + sign).
 
-The updater plugin is wired but disabled for bundling
-(`createUpdaterArtifacts: false`). To ship auto-updates, generate a key with
-`cargo tauri signer generate`, set `createUpdaterArtifacts: true`, add the
-pubkey + endpoints to `tauri.conf.json` and build with
-`TAURI_SIGNING_PRIVATE_KEY` set (§6 of the original README).
+Desktop updater artifacts are enabled. The release workflow checks that the
+`TAURI_SIGNING_PRIVATE_KEY` Actions secret contains the complete private key
+and that `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` matches it before building
+installers. If this check fails, update those repository secrets using the
+contents of the private key file and its original password; do not put the
+private key in the repository. If you generate a replacement key, also update
+the updater public key in `src-tauri/tauri.conf.json`.
 
 ## Keyboard shortcuts
 

@@ -50,8 +50,37 @@ jobs:
             exit 1
           fi
 
+  updater-signing-check:
+    runs-on: ubuntu-latest
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - name: Validate updater signing secrets
+        run: |
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            echo "::error::Missing GitHub Actions secret: TAURI_SIGNING_PRIVATE_KEY"
+            exit 1
+          fi
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Test updater key and password
+        run: |
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          printf 'CineStream updater signing preflight\n' > "$temp_dir/payload"
+          if ! cargo tauri signer sign "$temp_dir/payload"; then
+            echo "::error::Updater signing failed. Set TAURI_SIGNING_PRIVATE_KEY to the complete private key file contents and TAURI_SIGNING_PRIVATE_KEY_PASSWORD to the matching password (empty only for an unencrypted key)."
+            exit 1
+          fi
+
   publish:
-    needs: [release-info, android-signing-check]
+    needs: [release-info, android-signing-check, updater-signing-check]
     strategy:
       fail-fast: false
       matrix:
