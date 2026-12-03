@@ -21,7 +21,9 @@
     function isAppDataApi(value) {
         try {
             var url = new URL(typeof value === 'string' ? value : value.url, location.href);
-            if (url.hostname === 'api.themoviedb.org') return true;
+            if (url.origin === 'https://api.themoviedb.org' ||
+                url.origin === 'https://graphql.anilist.co' ||
+                url.origin === 'https://api.jikan.moe') return true;
             var apiBase = window.CINESTREAM_CONFIG && window.CINESTREAM_CONFIG.apiBase;
             return !!apiBase && url.origin === new URL(apiBase).origin;
         } catch (error) {

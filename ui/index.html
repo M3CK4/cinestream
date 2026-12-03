@@ -382,6 +382,34 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
   .random-actions button{flex-basis:calc(50% - 5px)}
 }
 
+/* ---------- Android phones: vertical layout at ANY width ----------------
+   The APK used to ship with android:screenOrientation="landscape" (TV patch),
+   which made a phone's WebView ~800 CSS px wide — wider than the 700px
+   breakpoint — so phones showed the desktop header. Phones now always get
+   the vertical layout: burger + logo + profile chip on row 1, search on
+   row 2, everything else lives in the burger drawer. Android TV keeps the
+   full desktop header (body.tv) because remotes need the D-pad grid. */
+body.android:not(.tv) header{grid-template-columns:auto 1fr auto;grid-template-areas:"burger logo auth" "search search search";padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));gap:8px 10px}
+body.android:not(.tv) .header-drag-strip{height:10px}
+body.android:not(.tv) .nav-actions{gap:6px}
+body.android:not(.tv) .nav-actions .icon-nav-btn,body.android:not(.tv) .nav-actions .mode-switch,body.android:not(.tv) .nav-actions .auth-buttons{display:none}
+body.android:not(.tv) .icon-nav-btn{width:36px;height:36px}
+body.android:not(.tv) .header-center{max-width:none}
+body.android:not(.tv) #search-input{font-size:16px;padding:10px 14px}
+body.android:not(.tv) .logo{font-size:21px}
+body.android:not(.tv) .auth-btn{padding:8px 12px;font-size:13px}
+body.android:not(.tv) .user-menu-btn{padding:8px 12px;max-width:140px}
+body.android:not(.tv) .kbd-hint{display:none}
+body.android:not(.tv) .mobile-burger{display:flex;width:42px;height:42px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-main);color:var(--text-main);font-size:22px;line-height:1;cursor:pointer;align-items:center;justify-content:center;flex-shrink:0;grid-area:burger}
+body.android:not(.tv) .mobile-burger:hover{border-color:var(--accent-color);color:var(--accent-color)}
+/* The desktop hover-only preview panel becomes a bottom sheet under 999px;
+   Android phones without that width would otherwise cover the grid. */
+body.android:not(.tv) .preview-panel{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;flex:none;max-height:86vh;border-radius:16px 16px 0 0;border-bottom:none;z-index:500;transform:translateY(105%);visibility:hidden;transition:transform .28s ease,visibility .28s;padding-bottom:env(safe-area-inset-bottom)}
+body.android:not(.tv) .home-layout.has-preview .preview-panel{transform:none;visibility:visible}
+body.android:not(.tv) .preview-panel-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:499;opacity:0;pointer-events:none;transition:opacity .28s}
+body.android:not(.tv) .preview-panel-backdrop.open{opacity:1;pointer-events:all}
+body.android:not(.tv) .episode-selector{position:static;max-height:60vh}
+
 /* =====================================================================
    ANIME + MANGA + HISTORY  (CineStream design language)
    ===================================================================== */
@@ -624,6 +652,7 @@ body.anime-mode .caption-picker{display:none}
   .mode-switch .mode-btn{flex:1;justify-content:center}
   .search-type-toggle{margin-right:6px}
   .episode-grid{grid-template-columns:repeat(auto-fill,minmax(44px,1fr))}
+  .manga-reader-toolbar{z-index:50}
   .manga-reader-sidebar{position:absolute;inset:0 auto 0 0;z-index:40;box-shadow:14px 0 30px rgba(0,0,0,.5)}
 }
 </style>
@@ -665,7 +694,7 @@ body.anime-mode .caption-picker{display:none}
           <button type="button" class="search-type-btn active" id="search-type-anime">Anime</button>
           <button type="button" class="search-type-btn" id="search-type-manga">Manga</button>
         </div>
-        <input type="text" id="search-input" placeholder="Search Movies & Series...  ( / )" autocomplete="off" style="flex:1;min-width:0">
+        <input type="text" id="search-input" placeholder="Search..." autocomplete="off" style="flex:1;min-width:0">
       </div>
             <div class="search-dropdown" id="search-dropdown"><div id="search-results-target"></div></div>
         </div>
@@ -1059,6 +1088,7 @@ function CineStreamApp() {
     this.hdCache = this._loadHDCache();
     this._hdInflight = {};
     this.continueItems = [];
+    this._continueTitleRequests = {};
     this._pendingContinue = null;
     this.libraryItems = [];
     this.librarySet = {};
@@ -1371,7 +1401,34 @@ var API_BASE = window.CINESTREAM_CONFIG.apiBase;
 var ANISTREAM_BASE = window.CINESTREAM_CONFIG.anistreamBase || '';
 var TOKEN_KEY = 'cinestream_token';
 function getToken() { try { return localStorage.getItem(TOKEN_KEY); } catch (e) { return null; } }
-function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+/* The token lives in WebView localStorage AND in a Rust-side session file
+   (accounts.rs `session.json`). Android WebViews can lose localStorage
+   (system cleanup, WebView updates) — that made every restart come back as
+   "Guest". Writing through to the app data dir keeps the login alive. */
+function setToken(t) {
+  try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+  try {
+    var tauri = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+    if (!tauri || window.__TAURI_INTERNALS_MOCK__) return;
+    if (t) {
+      var name = (window.app && app.user && app.user.username) || '';
+      tauri('session_save', { token: t, username: name }).catch(function() {});
+    } else {
+      tauri('session_clear', {}).catch(function() {});
+    }
+  } catch (e) {}
+}
+/* Restores a session that localStorage lost, using the Rust-side mirror.
+   Resolves immediately when a token is already present (the common case). */
+function ensureSessionToken() {
+  if (getToken()) return Promise.resolve();
+  if (!window.__TAURI__ || !window.__TAURI__.core || !window.__TAURI__.core.invoke || window.__TAURI_INTERNALS_MOCK__) {
+    return Promise.resolve();
+  }
+  return tauriInvoke('session_load', {}).then(function(record) {
+    if (record && record.token) setToken(record.token);
+  }).catch(function() {});
+}
 
 P.api = function(url, opts) {
     var self = this, headers = { 'Content-Type': 'application/json' }, tok = getToken();
@@ -1383,7 +1440,12 @@ P.api = function(url, opts) {
             if (res.status === 401) { setToken(null); if (self.user) { self.user = null; self.updateAuthUI(); } }
             return res.data;
         })
-        .catch(function() { return null; });
+        .catch(function() {
+            /* Network/JSON failure. Callers previously got `null`; a shaped
+               error object lets the UI explain WHY data is missing instead of
+               showing an empty grid that looks like "no content exists". */
+            return { success: false, network: true, error: 'Could not reach the CineStream server. Check your connection.' };
+        });
 };
 
 P.tmdb = function(url) {
@@ -1824,11 +1886,25 @@ P.addCaptionsForSeries = function() {
 /* ---------------- Auth ---------------- */
 P.checkAuth = function() {
     var self = this;
-    return this.api('/api/me').then(function(d) { self.user = (d && d.success) ? d.user : null; self.updateAuthUI(); });
+    // First restore a token the WebView may have lost (Android localStorage
+    // cleanup): the Rust-side session mirror keeps the real login on disk.
+    return ensureSessionToken().then(function() { return self.api('/api/me'); }).then(function(d) {
+        self.user = (d && d.success) ? d.user : null; self.updateAuthUI();
+        if (d && d.network) self.toast('Could not reach the server — running with on-device data only.', 'error');
+    });
 };
 P.updateAuthUI = function() {
     if (this.user) { this.authButtons.classList.add('hidden'); this.userMenu.classList.remove('hidden'); this.usernameDisplay.textContent = this.user.username; }
     else { this.authButtons.classList.remove('hidden'); this.userMenu.classList.add('hidden'); }
+    // keep the Rust-side session mirror's username accurate (used when the
+    // WebView loses localStorage and the session has to be restored)
+    try {
+        var tauri = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+        var tok = getToken();
+        if (tauri && !window.__TAURI_INTERNALS_MOCK__ && this.user && !this.user.guest && tok) {
+            tauri('session_save', { token: tok, username: this.user.username }).catch(function() {});
+        }
+    } catch (e) {}
     // keep the mobile drawer's account section in sync with the header
     var drawerGuest = document.getElementById('drawer-auth-guest');
     var drawerUser = document.getElementById('drawer-auth-user');
@@ -1930,15 +2006,77 @@ P.loadContinueWatching = function() {
     if (!this.user) { this.continueItems = []; this.continueSection.classList.add('hidden'); return Promise.resolve(); }
     // wait for any in-flight save (e.g. the one fired when leaving the player) so the row is up to date
     return Promise.resolve(this._pendingContinue).then(function() { return self.api('/api/continue'); }).then(function(d) {
-        if (d && d.success) { self.continueItems = d.items || []; self.renderContinueWatching(); }
+        if (d && d.success) {
+            self.continueItems = Array.isArray(d.items) ? d.items : [];
+            self.continueItems.forEach(function(item) {
+                var title = self._continueItemTitle(item);
+                if (title) item.title = title;
+            });
+            self.renderContinueWatching();
+            self.resolveContinueTitles();
+        }
+    });
+};
+P._continueItemTitle = function(item) {
+    var title = item && typeof item.title === 'string' ? item.title.trim() : '';
+    if (!title || title.toLowerCase() === 'untitled') {
+        title = item && typeof item.name === 'string' ? item.name.trim() : '';
+    }
+    if (title && title.toLowerCase() !== 'untitled') return title;
+    var mediaType = item && item.mediaType === 'tv' ? 'tv' : 'movie';
+    var cached = typeof Anime !== 'undefined' && Anime.titleCache
+        ? Anime.titleCache[mediaType + ':' + (item && item.tmdbId)]
+        : null;
+    return cached && cached.title ? cached.title : '';
+};
+P.resolveContinueTitles = function() {
+    var self = this;
+    this.continueItems.forEach(function(item) {
+        if (self._continueItemTitle(item)) return;
+        var mediaType = item.mediaType === 'tv' ? 'tv' : 'movie';
+        var tmdbId = Number(item.tmdbId);
+        if (!tmdbId || !isFinite(tmdbId)) return;
+        var requestKey = mediaType + ':' + tmdbId;
+        if (self._continueTitleRequests[requestKey]) return;
+        self._continueTitleRequests[requestKey] = true;
+        self.tmdb('/' + mediaType + '/' + tmdbId + '?language=en-US').then(function(details) {
+            delete self._continueTitleRequests[requestKey];
+            if (!details || self.continueItems.indexOf(item) === -1) return;
+            var title = mediaType === 'tv' ? details.name : (details.title || details.name);
+            if (!title) return;
+            item.title = title;
+            if (!item.posterPath && details.poster_path) item.posterPath = details.poster_path;
+            if (typeof Anime !== 'undefined' && Anime.rememberTitle) {
+                var poster = details.poster_path ? 'https://image.tmdb.org/t/p/w342' + details.poster_path : null;
+                Anime.rememberTitle(mediaType, tmdbId, title, poster);
+            }
+            var payload = {
+                mediaType: mediaType,
+                tmdbId: tmdbId,
+                title: title,
+                posterPath: item.posterPath || null,
+                season: item.season != null ? item.season : null,
+                episode: item.episode != null ? item.episode : null,
+                progressSeconds: Number(item.progressSeconds) || 0,
+                durationSeconds: Number(item.durationSeconds) || 0
+            };
+            self.api('/api/continue', { method: 'POST', body: JSON.stringify(payload) }).then(function(result) {
+                if (!result || !result.success) console.warn('Could not save the resolved Continue Watching title:', result && result.error);
+            });
+            if (self.currentView === 'home') {
+                if (self.mode === 'anime' && typeof Anime !== 'undefined') Anime.renderAnimeContinue();
+                else self.renderContinueWatching();
+            }
+        });
     });
 };
 P.renderContinueWatching = function() {
     if (this.currentView !== 'home' || !this.continueItems.length) { this.continueSection.classList.add('hidden'); this.continueGrid.innerHTML = ''; return; }
     this.continueSection.classList.remove('hidden');
-    var html = '';
+    var html = '', self = this;
     this.continueItems.forEach(function(it) {
-        var title = it.title || 'Untitled', pos = it.progressSeconds || 0, meta;
+        var title = self._continueItemTitle(it) || (it.mediaType === 'tv' ? 'Series #' : 'Movie #') + it.tmdbId;
+        var pos = it.progressSeconds || 0, meta;
         if (it.mediaType === 'tv') meta = pos > 0 ? 'S' + it.season + ' E' + it.episode + DOT + fmtTime(pos) : 'Up next' + DOT + 'S' + it.season + ' E' + it.episode;
         else meta = pos > 0 ? fmtTime(pos) + ' in' : 'Movie';
         var pct = it.durationSeconds > 0 ? Math.min(100, Math.round(pos / it.durationSeconds * 100)) : 0;
@@ -2163,7 +2301,14 @@ P._fillTrending = function(page) {
     if (this.trendingLoading) return this.trendingLoading.then(function() { return self._fillTrending(page); });
     this.trendingLoading = this.tmdb('/trending/all/week?language=en-US&page=' + this.trendingNextPage).then(function(r) {
         self.trendingLoading = null;
-        if (!r || !r.results) { self.trendingTotalPages = self.trendingNextPage - 1; return; }
+        if (!r || !r.results) {
+            // TMDB unreachable / rate-limited: remember it so the grid can say
+            // WHY it is empty instead of showing a misleading "no titles" note.
+            self._tmdbFailed = true;
+            self.trendingTotalPages = self.trendingNextPage - 1;
+            return;
+        }
+        self._tmdbFailed = false;
         self.trendingTotalPages = Math.min(r.total_pages || TRENDING_MAX_TMDB_PAGES, TRENDING_MAX_TMDB_PAGES);
         var have = {}; self.trendingFlat.forEach(function(m) { have[mediaKey(m)] = 1; });
         r.results.forEach(function(m) {
@@ -2307,7 +2452,7 @@ P.renderTrending = function() {
             (inLib && !isLib ? '<div class="card-badge lib" title="In your library">&#128218;</div>' : '') + '</div>' +
             '<div class="media-card-info"><div class="media-card-title">' + esc(title) + '</div><div class="media-card-meta">' + esc(meta) + '</div></div></div>';
     });
-    if (!slice.length) html = '<p class="empty-note">' + (isLib ? 'Your library is empty or has no released titles with playable links.' : (this.trendingFlat.length ? 'Nothing left to show here. Turn on \u201CShow Watched\u201D to see everything.' : 'No available titles found.')) + '</p>';
+    if (!slice.length) html = '<p class="empty-note">' + (isLib ? 'Your library is empty or has no released titles with playable links.' : (this.trendingFlat.length ? 'Nothing left to show here. Turn on \u201CShow Watched\u201D to see everything.' : (this._tmdbFailed ? 'Could not load movies &amp; series from TMDB — check your connection and reload.' : 'No available titles found.'))) + '</p>';
     this.trendingGrid.innerHTML = html;
     if (this.previewSelection) this._highlightPreviewCard();
     if (!isLib) this._scheduleHD(slice);
@@ -2703,7 +2848,11 @@ P._updateDocTitle = function() {
 P._renderTVDetails = function(details) {
     var self = this, seasons = this._seasonsList(), year = (details.first_air_date || '').substring(0, 4);
     if (!this.activeMedia.poster_path && details.poster_path) this.activeMedia.poster_path = details.poster_path;
-    this.watchTitle.textContent = details.name || this.activeMedia.title;
+    if (details.name) {
+        this.activeMedia.title = details.name;
+        this.activeMedia.name = details.name;
+    }
+    this.watchTitle.textContent = this.activeMedia.title || details.name || '';
     this.watchMeta.textContent = 'Series' + (year ? DOT + year : '') + DOT + seasons.length + ' Season' + (seasons.length !== 1 ? 's' : '');
     this.watchOverview.textContent = details.overview || 'No overview available.';
     var dd = '<select class="season-dropdown" id="season-select">';
@@ -2847,8 +2996,12 @@ P._renderMovieDetails = function(details) {
     var year = (details.release_date || '').substring(0, 4);
     var rt = details.runtime ? Math.floor(details.runtime / 60) + 'h ' + (details.runtime % 60) + 'm' : '';
     if (!this.activeMedia.poster_path && details.poster_path) this.activeMedia.poster_path = details.poster_path;
+    if (details.title) {
+        this.activeMedia.title = details.title;
+        this.activeMedia.name = details.title;
+    }
     this.movieRuntime = details.runtime || 0;
-    this.watchTitle.textContent = details.title || this.activeMedia.title;
+    this.watchTitle.textContent = this.activeMedia.title || details.title || '';
     this.watchMeta.textContent = 'Movie' + (year ? DOT + year : '') + (rt ? DOT + rt : '');
     this.watchOverview.textContent = details.overview || 'No overview available.';
     this.updateMovieWatchedUI();
@@ -3734,9 +3887,17 @@ var AniStreamSync = {
 
   token: function() { try { return localStorage.getItem('anistream_token'); } catch (e) { return null; } },
   setToken: function(t) { try { if (t) localStorage.setItem('anistream_token', t); else localStorage.removeItem('anistream_token'); } catch (e) {} },
-  syncUser: function() { try { return localStorage.getItem('anistream_user'); } catch (e) { return null; } },
+  /* Plain-text AniStream credentials kept in MEMORY ONLY (never localStorage)
+     for the current run. They exist so a mid-session 401 (expired AniStream
+     token) can be repaired transparently instead of silently losing every
+     watched-episode write until the user logs out and back in. */
+  _credentials: null,
+  _authPromise: null,
+  _retryQueue: {},        // malId -> true; pushed again once auth/network recovers
+  _flushTimer: null,
+  _lastSyncToastAt: 0,
 
-  request: function(path, options) {
+  request: function(path, options, allowAuthRetry) {
     var self = this;
     var controller = new AbortController();
     var timer = setTimeout(function() { controller.abort(); }, 10000);
@@ -3751,8 +3912,13 @@ var AniStreamSync = {
     }).then(function(response) {
       clearTimeout(timer);
       if (response.status === 401) {
-        self.setToken(null);
-        throw new Error('HTTP 401 (AniStream session expired — log in again to re-sync)');
+        // Session expired: try one transparent re-login with the cached
+        // credentials, then replay the request once.
+        return self.reauthenticate(true).then(function(reconnected) {
+          if (reconnected && allowAuthRetry !== false) return self.request(path, options, false);
+          self.setToken(null);
+          throw new Error('HTTP 401 (AniStream session expired — log in again to re-sync)');
+        });
       }
       if (!response.ok) throw new Error('HTTP ' + response.status + ' from ' + path);
       return response.json();
@@ -3762,9 +3928,28 @@ var AniStreamSync = {
     });
   },
 
+  /* One shared in-flight re-login (so ten concurrent pushes trigger a single
+     auth round-trip). Returns true when a valid AniStream token is available.
+     `force` re-logins even though a token exists (used after a HTTP 401 — the
+     stored token is provably stale at that point). */
+  reauthenticate: function(force) {
+    var self = this;
+    if (!force && this.token()) return Promise.resolve(true);
+    if (!this._credentials) return Promise.resolve(false);
+    if (this._authPromise) return this._authPromise;
+    this._authPromise = this.login(this._credentials.username, this._credentials.password)
+      .then(function() { return true; })
+      .catch(function(error) {
+        console.warn('AniStream re-authentication failed:', error);
+        return false;
+      })
+      .then(function(ok) { self._authPromise = null; return ok; });
+    return this._authPromise;
+  },
+
   login: function(username, password) {
     var self = this;
-    return this.request('/api/auth/login', { method: 'POST', body: { username: username, password: password } })
+    return this.request('/api/auth/login', { method: 'POST', body: { username: username, password: password } }, false)
       .then(function(data) {
         if (!data || !data.token) throw new Error('AniStream login returned no token');
         self.setToken(data.token);
@@ -3777,13 +3962,14 @@ var AniStreamSync = {
   onCineStreamLogin: function(username, password) {
     var self = this;
     if (!this.enabled() || !username || !password) return;
+    this._credentials = { username: username, password: password };
     this.login(username, password).catch(function(error) {
       var message = String((error && error.message) || '');
       var notRegistered = message.indexOf('401') !== -1 || message.toLowerCase().indexOf('registered') !== -1;
       if (!notRegistered) throw error;
       // The CineStream account does not exist in the AniStream worker's
       // auth tables yet — mirror it there with the same credentials.
-      return self.request('/api/auth/register', { method: 'POST', body: { username: username, password: password } })
+      return self.request('/api/auth/register', { method: 'POST', body: { username: username, password: password } }, false)
         .then(function() { return self.login(username, password); });
     }).then(function() {
       return self.pull();
@@ -3791,15 +3977,30 @@ var AniStreamSync = {
       if (pulled && window.app) {
         try { window.app.renderAnimeContinue(); } catch (e) {}
       }
+      self.toastSync('Anime & manga sync connected to the AniStream database.', 'success');
+      self.flushQueue();
       console.info('AniStream catalog sync ready for', username);
     }).catch(function(error) {
       console.warn('AniStream catalog sync could not authenticate:', error);
+      self.toastSync('Anime sync could not reach the AniStream worker — watch marks stay on this device until it connects.', 'error');
     });
   },
 
   forget: function() {
     this.setToken(null);
+    this._credentials = null;
+    this._retryQueue = {};
+    clearTimeout(this._flushTimer);
+    this._flushTimer = null;
     try { localStorage.removeItem('anistream_user'); } catch (e) {}
+  },
+
+  /* One throttled user-visible sync status line (never spams toasts). */
+  toastSync: function(message, type) {
+    var now = Date.now();
+    if (type !== 'success' && now - this._lastSyncToastAt < 30000) return;
+    this._lastSyncToastAt = now;
+    if (window.app && window.app.toast) window.app.toast(message, type || 'info');
   },
 
   /* GET /api/sync → rows of user_catalog; merge into the live local state */
@@ -3851,12 +4052,22 @@ var AniStreamSync = {
   /* debounced per-title push so playback position saves don't spam the worker */
   push: function(malId) {
     var self = this;
-    if (!this.enabled() || !this.token() || malId === null || malId === undefined) return;
+    if (!this.enabled() || malId === null || malId === undefined) return;
     clearTimeout(this._pushTimers[malId]);
-    this._pushTimers[malId] = setTimeout(function() { self.pushNow(malId); }, 1200);
+    this._pushTimers[malId] = setTimeout(function() {
+      if (self.token()) { self.pushNow(malId); return; }
+      // No token (not logged into the mirror, or a 401 wiped it): try a
+      // transparent re-login, otherwise keep the change queued — the write
+      // MUST NOT be dropped silently, it syncs once the session recovers.
+      self.reauthenticate().then(function(ok) {
+        if (ok) self.pushNow(malId);
+        else { self._retryQueue[malId] = true; self.scheduleFlush(); }
+      });
+    }, 1200);
   },
 
   pushNow: function(malId) {
+    var self = this;
     if (!this.enabled() || !this.token()) return Promise.resolve(false);
     var key = String(malId);
     var entry = Anime.catalog[key] || {};
@@ -3874,11 +4085,32 @@ var AniStreamSync = {
       watchedTo: entry.watched_to !== undefined && entry.watched_to !== null ? entry.watched_to : 0
     };
     return this.request('/api/update', { method: 'POST', body: payload }).then(function() {
+      delete self._retryQueue[key];
       return true;
     }).catch(function(error) {
       console.warn('AniStream catalog sync failed:', error);
+      self._retryQueue[key] = true;
+      self.scheduleFlush();
+      self.toastSync('Anime sync failed (' + String((error && error.message) || error).slice(0, 80) + ') — queued for retry.', 'error');
       return false;
     });
+  },
+
+  /* Retry queued titles once a minute until they go through. */
+  scheduleFlush: function() {
+    if (this._flushTimer || !Object.keys(this._retryQueue).length) return;
+    var self = this;
+    this._flushTimer = setTimeout(function() {
+      self._flushTimer = null;
+      self.flushQueue();
+    }, 60000);
+  },
+
+  flushQueue: function() {
+    var self = this;
+    if (!this.enabled() || !this.token()) { this.scheduleFlush(); return; }
+    var malIds = Object.keys(this._retryQueue);
+    malIds.forEach(function(malId) { self.pushNow(malId); });
   }
 };
 window.AniStreamSync = AniStreamSync;
@@ -3887,7 +4119,7 @@ window.AniStreamSync = AniStreamSync;
    also lands in the AniStream DB through the same worker endpoints */
 var _origAnimePersistCatalog = Anime.persistCatalog;
 Anime.persistCatalog = function(malId) {
-  this.saveAll();
+  _origAnimePersistCatalog.call(this, malId);
   AniStreamSync.push(malId);
 };
 
@@ -4247,7 +4479,7 @@ Anime.setSearchType = function(type) {
   if (animeBtn) animeBtn.classList.toggle('active', this.searchType === 'anime');
   if (mangaBtn) mangaBtn.classList.toggle('active', this.searchType === 'manga');
   var input = document.getElementById('search-input');
-  if (input) input.placeholder = this.searchType === 'manga' ? 'Search manga (min. 3 chars)... ( / )' : 'Search anime (min. 3 chars)... ( / )';
+  if (input) input.placeholder = 'Search...';
 };
 
 Anime.suggestSearch = function(query, token) {
@@ -4569,7 +4801,6 @@ Anime.openSeries = function(series, targetEpisode, targetViewPane) {
   this.switchViewPane(isManga ? 'manga' : 'episodes', false);
   this.applyAnimeMovieLayout(false);
   if (!isManga) this.loadEpisodesData(series, targetEpisode);
-  else this.fetchAndRenderMangaPane();
   this.renderAnimeContinueSoon();
 };
 
@@ -4738,8 +4969,7 @@ Anime.loadEpisodesData = function(series, targetEpisodeOverride) {
 
   Promise.all([
     knownTotal ? Promise.resolve(knownTotal) : this.fetchTrueTotalEpisodes(seriesTitle),
-    this.fetchNextAiringEpisodeInfo(seriesTitle),
-    this.fetchFillerListMapping(seriesTitle)
+    this.fetchNextAiringEpisodeInfo(seriesTitle)
   ]).then(function(results) {
     if (!self.activeSeries || self.activeSeries.mal_id !== requestedMalId) return;
     var totalEpisodesCount = results[0], airingInfo = results[1];
@@ -4771,6 +5001,7 @@ Anime.loadEpisodesData = function(series, targetEpisodeOverride) {
     self.renderEpisodeGrid();
     self.selectEpisode(targetEp);
     self.startCountdown();
+    self.fetchFillerListMapping(seriesTitle);
   }).catch(function(error) {
     console.error('Episode loading failed:', error);
     if (grid) grid.innerHTML = '<li style="grid-column:1/-1;padding:14px;color:var(--text-muted);text-align:center;">Could not load episodes.</li>';
@@ -5561,6 +5792,7 @@ Anime.fetchAndRenderMangaPane = function() {
 
   var fetchMangaPillChapters = function() {
     var queries = [];
+    var errors = [];
     [cleanSearchTitle, title, romajiTitle].forEach(function(q) { if (q && !queries.includes(q)) queries.push(q); });
     var chain = Promise.resolve([]);
     queries.forEach(function(q) {
@@ -5568,13 +5800,19 @@ Anime.fetchAndRenderMangaPane = function() {
         if (chapters.length) return chapters;
         return tauriInvoke('mangapill_full_chapters', { title: q })
           .then(function(res) { return (res && res.chapters && res.chapters.length > 0) ? res.chapters : []; })
-          .catch(function() { return []; });
+          .catch(function(error) { errors.push(error); return []; });
       });
     });
-    return chain;
+    return chain.then(function(chapters) {
+      if (!chapters.length && errors.length) {
+        throw new Error(errors.map(providerErrorMessage).join('; '));
+      }
+      return chapters;
+    });
   };
 
   var fetchMangaDexChapters = function() {
+    var errors = [];
     var mangaDexId = (self.catalog[malId] && self.catalog[malId].mangadex_id) || self.activeSeries.mangadex_id || null;
     var candidatesPromise;
     if (mangaDexId) {
@@ -5582,11 +5820,17 @@ Anime.fetchAndRenderMangaPane = function() {
     } else {
       candidatesPromise = tauriInvoke('mangadex_request', {
         path: '/manga?title=' + encodeURIComponent(cleanSearchTitle) + '&limit=5&order[followedCount]=desc&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica'
-      }).then(function(result) { return (result && result.data) || []; }).catch(function() { return []; });
+      }).then(function(result) { return (result && result.data) || []; }).catch(function(error) {
+        errors.push(error);
+        return [];
+      });
     }
 
     return candidatesPromise.then(function(candidates) {
-      if (!candidates.length) return [];
+      if (!candidates.length) {
+        if (errors.length) throw new Error(errors.map(providerErrorMessage).join('; '));
+        return [];
+      }
       var fetchAllForCandidate = function(mangaId) {
         var firstPath = '/manga/' + mangaId + '/feed?limit=500&offset=0&order[chapter]=asc&includeEmptyPages=0&includeExternalUrl=0&translatedLanguage[]=en&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica';
         return tauriInvoke('mangadex_request', { path: firstPath }).then(function(firstRes) {
@@ -5596,14 +5840,23 @@ Anime.fetchAndRenderMangaPane = function() {
           for (var off = 500; off < total; off += 500) offsets.push(off);
           return Promise.all(offsets.map(function(off) {
             return tauriInvoke('mangadex_request', { path: '/manga/' + mangaId + '/feed?limit=500&offset=' + off + '&order[chapter]=asc&includeEmptyPages=0&includeExternalUrl=0&translatedLanguage[]=en&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica' })
-              .catch(function() { return { data: [] }; });
+              .catch(function(error) {
+                errors.push(error);
+                return { data: [] };
+              });
           })).then(function(rest) {
             rest.forEach(function(batch) { allData = allData.concat((batch && batch.data) || []); });
             return allData;
           });
         });
       };
-      return Promise.all(candidates.slice(0, 2).map(function(candidate) { return fetchAllForCandidate(candidate.id); }))
+      return Promise.all(candidates.slice(0, 2).map(function(candidate) {
+        return fetchAllForCandidate(candidate.id).catch(function(error) {
+          console.warn('MangaDex candidate chapters failed:', candidate.id, error);
+          errors.push(error);
+          return [];
+        });
+      }))
         .then(function(lists) {
           var rawChapters = [].concat.apply([], lists);
           var map = new Map();
@@ -5617,14 +5870,40 @@ Anime.fetchAndRenderMangaPane = function() {
               map.get(chapNum).altIds.push(chapter.id);
             }
           });
+          if (!map.size && errors.length) {
+            throw new Error(errors.map(providerErrorMessage).join('; '));
+          }
           return Array.from(map.values());
-        }).catch(function() { return []; });
+        });
     });
   };
 
-  Promise.all([fetchMangaPillChapters(), fetchMangaDexChapters()]).then(function(results) {
-    if (!self.activeSeries || self.activeSeries.mal_id !== malId) return;
-    var mpChapters = results[0], mdChapters = results[1];
+  var sourceResults = { mangapill: null, mangadex: null };
+  var sourceErrors = {};
+  function withProviderTimeout(promise, provider) {
+    return new Promise(function(resolve, reject) {
+      var timer = setTimeout(function() {
+        reject(new Error(provider + ' timed out after 25 seconds'));
+      }, 25000);
+      Promise.resolve(promise).then(function(result) {
+        clearTimeout(timer);
+        resolve(result);
+      }, function(error) {
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
+  }
+
+  function providerErrorMessage(error) {
+    var message = error && error.message ? error.message : String(error || 'Unknown error');
+    return message.slice(0, 200);
+  }
+
+  function renderAvailableChapters() {
+    if (!self.activeSeries || self.activeSeries.mal_id !== malId || self.activeMangaChapterIndex >= 0) return;
+    var mpChapters = sourceResults.mangapill || [];
+    var mdChapters = sourceResults.mangadex || [];
     var merged = new Map();
     mpChapters.forEach(function(chapter) {
       var key = String(parseFloat(chapter.number) || chapter.number);
@@ -5640,13 +5919,49 @@ Anime.fetchAndRenderMangaPane = function() {
       }
     });
     var finalChapters = Array.from(merged.values());
-    if (!finalChapters.length) throw new Error('No chapters found');
+    if (!finalChapters.length) {
+      if (sourceResults.mangapill !== null && sourceResults.mangadex !== null) {
+        pane.innerHTML = '<div class="manga-empty">Manga chapters could not be loaded for this title.<br><small class="manga-error-detail"></small></div>';
+        pane.querySelector('.manga-error-detail').textContent =
+          'MangaPill: ' + (sourceErrors.mangapill || 'no chapters returned') +
+          ' | MangaDex: ' + (sourceErrors.mangadex || 'no chapters returned');
+      } else {
+        var loading = pane.querySelector('.manga-loading');
+        if (loading) {
+          loading.textContent =
+            'Checking manga providers — MangaPill: ' +
+            (sourceResults.mangapill === null ? 'waiting' : 'no chapters') +
+            '; MangaDex: ' +
+            (sourceResults.mangadex === null ? 'waiting' : 'no chapters') + '...';
+        }
+      }
+      return;
+    }
     self.mangaChapters = finalChapters;
-    self.writeCache(cacheKey, { mangaTitle: title, chapters: finalChapters });
     self.renderMangaPane(title, null);
+    if (sourceResults.mangapill !== null && sourceResults.mangadex !== null) {
+      self.writeCache(cacheKey, { mangaTitle: title, chapters: finalChapters });
+    }
+  }
+
+  withProviderTimeout(Promise.resolve().then(fetchMangaPillChapters), 'MangaPill').then(function(chapters) {
+    sourceResults.mangapill = chapters || [];
+    renderAvailableChapters();
   }).catch(function(error) {
-    console.error('Manga lookup failed:', error);
-    if (pane) pane.innerHTML = '<div class="manga-empty">Manga chapters could not be loaded for this title.</div>';
+    console.warn('MangaPill chapter lookup failed:', error);
+    sourceErrors.mangapill = providerErrorMessage(error);
+    sourceResults.mangapill = [];
+    renderAvailableChapters();
+  });
+
+  withProviderTimeout(Promise.resolve().then(fetchMangaDexChapters), 'MangaDex').then(function(chapters) {
+    sourceResults.mangadex = chapters || [];
+    renderAvailableChapters();
+  }).catch(function(error) {
+    console.warn('MangaDex chapter lookup failed:', error);
+    sourceErrors.mangadex = providerErrorMessage(error);
+    sourceResults.mangadex = [];
+    renderAvailableChapters();
   });
 };
 
@@ -6035,6 +6350,7 @@ var History = {
   unfinishedOnly: false,
   filterText: '',
   _resolvedTitles: {},
+  _visibleEntries: [],
 
   open: function() {
     var app = window.app, self = this;
@@ -6262,6 +6578,7 @@ var History = {
 
     var order = { anime: 0, manga: 1, movie: 2, tv: 3 };
     entries.sort(function(a, b) { return (order[a.kind] || 9) - (order[b.kind] || 9); });
+    this._visibleEntries = entries;
 
     if (!entries.length) {
       var message = 'No history recorded yet. Watch something and it will show up here.';
@@ -6296,7 +6613,7 @@ var History = {
   },
 
   onRowClick: function(index) {
-    var entry = (this._lastEntries || [])[index];
+    var entry = this._visibleEntries[index];
     if (!entry) return;
     this.close();
     entry.open();
@@ -6304,7 +6621,7 @@ var History = {
 
   onRemove: function(index) {
     var app = window.app, self = this;
-    var entry = (this._lastEntries || [])[index];
+    var entry = this._visibleEntries[index];
     if (!entry) return;
     if (entry.removeAction === 'anime') {
       if (confirm('Remove "' + entry.title + '" and its watched episodes from history?')) {
@@ -6390,8 +6707,7 @@ P.applyMode = function(mode) {
   if (animeBtn) animeBtn.classList.toggle('active', mode === 'anime');
   if (window.MobileDrawer) MobileDrawer.syncMode(mode);
   Anime.setSearchType(Anime.searchType);
-  if (mode === 'anime') this.loadTrending(1);
-  else this.loadTrending(1);
+  this.loadTrending(1);
 };
 
 /* ---- patched navigation ---- */
@@ -6775,12 +7091,27 @@ function bindAnimeModuleListeners() {
       bindAnimeModuleListeners();
       window.app.applyMode(localStorage.getItem(ANIME_COLOR_KEY) || 'movies');
       // restore anime/manga history from the AniStream DB on launch
-      if (window.AniStreamSync && AniStreamSync.enabled() && AniStreamSync.token()) {
-        AniStreamSync.pull().then(function(pulled) {
-          if (pulled && window.app && window.app.mode === 'anime') {
-            try { window.app.renderAnimeContinue(); } catch (e) {}
-          }
-        }).catch(function() {});
+      if (window.AniStreamSync && AniStreamSync.enabled()) {
+        if (AniStreamSync.token()) {
+          AniStreamSync.pull().then(function(pulled) {
+            if (pulled && window.app && window.app.mode === 'anime') {
+              try { window.app.renderAnimeContinue(); } catch (e) {}
+            }
+            // anything that failed earlier goes to the D1 database now
+            AniStreamSync.flushQueue();
+          }).catch(function() { AniStreamSync.scheduleFlush(); });
+        }
+        // Logged into CineStream but the AniStream mirror never connected
+        // (e.g. the first login happened while ANISTREAM_API_BASE pointed
+        // at a down worker): nudge once, instead of failing silently forever.
+        setTimeout(function() {
+          try {
+            var appUser = window.app && window.app.user;
+            if (AniStreamSync.enabled() && !AniStreamSync.token() && appUser && !appUser.guest) {
+              AniStreamSync.toastSync('Anime sync is not connected — log out and back in once to link the AniStream database.', 'info');
+            }
+          } catch (e) {}
+        }, 4000);
       }
     } catch (error) {
       console.error('Anime module initialisation failed:', error);
@@ -6867,8 +7198,11 @@ var ANDROID_SEEN_TOUCH = false;
 if (IS_ANDROID) {
     document.body.classList.add('android');
     try {
-        // Phones/tablets report a coarse pointer (touchscreen); TV remotes don't.
-        if (!window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('tv');
+        // Phones/tablets have a touchscreen; TV remotes report zero touch
+        // points. (`pointer: coarse` alone is unreliable: a connected mouse
+        // or an emulation quirk flips the primary pointer to fine, which
+        // made phones fall into TV mode and render the desktop header.)
+        if (!(navigator.maxTouchPoints > 0)) document.body.classList.add('tv');
     } catch (e) {}
 }
 document.addEventListener('touchstart', function() { ANDROID_SEEN_TOUCH = true; }, { passive: true, once: true });

@@ -1,6 +1,6 @@
 [package]
 name = "cinestream-app"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 # Built against the latest stable Rust (1.100.x at release time).
 rust-version = "1.85"
@@ -33,6 +33,8 @@ tauri-plugin-updater = "2"
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
+jni022 = { package = "jni", version = "0.22" }
+rustls-platform-verifier = "0.7"
 
 [target.'cfg(windows)'.dependencies]
 # MUST match the `webview2-com` version that tauri/wry link against (tauri 2.11.x

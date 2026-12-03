@@ -9,12 +9,15 @@ AniStream features that CineStream was missing: **manga reading**, a
 AniStream database** (`user_catalog` + `user_episode_progress` — the exact
 tables the AniStream site used).
 
-## What's new in 0.4.0
+## What's new in 0.4.0 & 0.4.1
 
 - **Login / Register now work with no server.** A local account database
   (`src-tauri/src/accounts.rs`, one JSON file per device) backs the login and
   registration forms on desktop AND Android: salted + iterated SHA-256
-  passwords, 30-day Bearer tokens, session restore on every start.
+  passwords, 30-day Bearer tokens, session restore on every start. The
+  session is mirrored to a Rust-side `session.json` in the app-data dir, so
+  the login survives even when Android clears the WebView's localStorage
+  (which previously brought every restart back as "Guest").
 - **Per-profile data.** Watch history, Continue Watching, Library and the
   anime catalog are namespaced by account; the first login carries your
   guest data into the new account, and logout keeps both profiles on the
@@ -24,7 +27,10 @@ tables the AniStream site used).
   the burger menu, logo and profile chip; content mode (Movies & Series /
   Anime & Manga), random pick, watch history, library and login/register
   live in the slide-in burger drawer. Android hardware BACK closes the
-  drawer first.
+  drawer first. The APK no longer forces landscape orientation — that made
+  phone WebViews wider than the 700 px breakpoint, so phones rendered the
+  desktop header; Android phones now always use the vertical layout with the
+  burger menu (any width), and Android TV keeps the full D-pad header.
 - **TV remote coverage widened.** Plain D-pad remotes, air-mouse/pointer
   remotes and hybrid remotes all work: hover feedback is restored on
   WebViews that report `hover: none`, D-pad focus recovers automatically
@@ -39,7 +45,7 @@ cinestream/
 │   ├── tauri.conf.json
 │   ├── capabilities/         Tauri 2 runtime permissions (drag, window controls, fullscreen)
 │   ├── gen-assets/           Android TV launcher banner (320x180)
-│   ├── gen/android/          Android shell project (tauri android init + TV patches)
+│   ├── gen/android/          Android shell project (cargo tauri android init + TV patches)
 │   └── src/
 │       ├── main.rs
 │       ├── lib.rs            window/adblock setup + mangaimg:// image proxy (disk+memory cached) + commands
@@ -99,15 +105,21 @@ implementations (offline mode) when no server is configured.
 To enable real server-side accounts / cross-device sync instead, deploy the
 original `cinestream-api` Rust worker (see
 `docs/ORIGINAL_CINESTREAM_README.md`) and keep your AniStream worker deployed,
-then set:
+then set both bases in a `.env` file **in the repo root** (next to `android/`,
+not inside `src-tauri/` — `build.rs` reads it from there and bakes the values
+into `ui/config.js` on every build):
 
 ```bash
-# src-tauri/.env
+# <repo root>/.env
 CINESTREAM_API_BASE=https://cinestream-api.<you>.workers.dev
 ANISTREAM_API_BASE=https://anistream.<you>.workers.dev
 ```
 
-`build.rs` regenerates `ui/config.js` from these values at every build.
+Builds print a cargo warning for every base that is left empty, because an
+empty base silently disables that part of the sync (this is the usual reason
+"the app doesn't write into my D1 database"). The GitHub release workflow
+passes `CINESTREAM_API_BASE` / `ANISTREAM_API_BASE` from repo **variables**, so
+set both there before tagging a release.
 
 ## Anime & manga history in the AniStream database
 
@@ -125,6 +137,13 @@ its existing D1 tables — **no new tables**:
 `user_episode_progress(user_id, mal_id, series, episode, watched_to, …)` are
 used exactly as the AniStream site left them, so your old history shows up
 immediately. Without `ANISTREAM_API_BASE` everything stays local-only.
+
+The mirror login is self-healing: the AniStream credentials are kept in memory
+for the current run, an expired AniStream token (HTTP 401) is transparently
+re-logged, and every write that could not reach the worker is queued and
+retried once a minute until it lands — a push never disappears silently. Sync
+state is reported through toasts ("Anime & manga sync connected …" / "Anime
+sync failed … — queued for retry").
 
 ## Anime / manga data flow (no Cloudflare Worker needed)
 
@@ -178,7 +197,7 @@ cargo tauri icon path/to/your-square-logo.png
 Android TV / Android (same UI, D-pad remote support, leanback launcher):
 see **docs/ANDROID_TV_GUIDE.md** — ready-made signed APKs are in
 `android-apk/`, and `android/build-android.ps1` rebuilds them on Windows with
-one command (`tauri android init` → TV manifest patch → `tauri android build
+one command (`cargo tauri android init` → TV manifest patch → `cargo tauri android build
 --apk` → zipalign + sign).
 
 The updater plugin is wired but disabled for bundling

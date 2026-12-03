@@ -307,6 +307,75 @@ pub fn auth_me(app: tauri::AppHandle, token: String) -> Result<serde_json::Value
     }
 }
 
+/// Long-lived session mirror (`session.json`, next to accounts.json).
+///
+/// The WebView's `localStorage` is the primary token store, but Android can
+/// lose it (WebView storage cleared by the system, "Free up space", WebView
+/// updates). When that happens the app came back as Guest on every start.
+/// These commands keep a second copy of the active session on the Rust side
+/// so the login survives even a wiped WebView storage.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct SessionRecord {
+    pub token: String,
+    pub username: String,
+    pub saved_at: u64,
+}
+
+fn session_path(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|dir| dir.join("session.json"))
+}
+
+#[tauri::command]
+pub fn session_save(
+    app: tauri::AppHandle,
+    token: String,
+    username: String,
+) -> Result<(), String> {
+    let Some(path) = session_path(&app) else { return Ok(()) };
+    if token.is_empty() {
+        return session_clear(app);
+    }
+    let record = SessionRecord {
+        token,
+        username,
+        saved_at: now_secs(),
+    };
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let raw = serde_json::to_string(&record).map_err(|error| error.to_string())?;
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, raw).map_err(|error| error.to_string())?;
+    fs::rename(&tmp, path).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+/// Returns the persisted session, or `null` when none is stored.
+#[tauri::command]
+pub fn session_load(app: tauri::AppHandle) -> Result<Option<SessionRecord>, String> {
+    let Some(path) = session_path(&app) else { return Ok(None) };
+    let Ok(raw) = fs::read_to_string(&path) else { return Ok(None) };
+    let Ok(record) = serde_json::from_str::<SessionRecord>(&raw) else {
+        // Corrupt file: drop it so a later save starts fresh.
+        let _ = fs::remove_file(&path);
+        return Ok(None);
+    };
+    // Sessions older than the token TTL are worthless — treat them as absent.
+    if now_secs().saturating_sub(record.saved_at) > TOKEN_TTL_SECS {
+        let _ = fs::remove_file(&path);
+        return Ok(None);
+    }
+    Ok(Some(record))
+}
+
+#[tauri::command]
+pub fn session_clear(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(path) = session_path(&app) {
+        let _ = fs::remove_file(path);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn auth_logout(app: tauri::AppHandle, token: String) -> Result<serde_json::Value, String> {
     let store = app.state::<AccountStore>();
@@ -317,5 +386,6 @@ pub fn auth_logout(app: tauri::AppHandle, token: String) -> Result<serde_json::V
     if db.tokens.remove(&token).is_some() {
         store.save(&db)?;
     }
+    let _ = session_clear(app.clone());
     Ok(serde_json::json!({ "success": true }))
 }

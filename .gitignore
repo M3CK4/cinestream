@@ -4,3 +4,4 @@
 *.key
 src-tauri/target/
 ui/config.js
+android-apk/

@@ -27,6 +27,20 @@ fn main() {
     //   user_episode_progress tables — anime and manga watch history).
     let api_base = optional_url("CINESTREAM_API_BASE");
     let anistream_base = optional_url("ANISTREAM_API_BASE");
+    // Loud build-time hints: an empty base silently disables accounts / sync,
+    // which is the #1 cause of "the app doesn't save to my D1 database".
+    if api_base.is_empty() {
+        println!(
+            "cargo:warning=CINESTREAM_API_BASE is not set - accounts and movie/series sync run in on-device (offline) mode."
+        );
+        println!("cargo:warning=Set it in <repo root>/.env to your cinestream-api worker URL to store accounts + progress in Cloudflare D1.");
+    }
+    if anistream_base.is_empty() {
+        println!(
+            "cargo:warning=ANISTREAM_API_BASE is not set - anime/manga watch history will NOT sync to the AniStream D1 database."
+        );
+        println!("cargo:warning=Set it in <repo root>/.env to your AniStream worker URL (see .env.example).");
+    }
     // Embed the bases into the crate itself (read via `option_env!` in
     // adblock.rs, which must never filter the app's own API requests).
     // Empty values are fine: adblock.rs skips them (offline mode).

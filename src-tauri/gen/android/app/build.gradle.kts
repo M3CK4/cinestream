@@ -1,4 +1,4 @@
-import java.util.Properties
+﻿import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -13,6 +13,8 @@ val tauriProperties = Properties().apply {
         propFile.inputStream().use { load(it) }
     }
 }
+
+val rustlsPlatformVerifierVersion = rootProject.extra["rustlsPlatformVerifierVersion"] as String
 
 android {
     compileSdk = 37
@@ -70,6 +72,7 @@ rust {
 }
 
 dependencies {
+    implementation("org.rustls:rustls-platform-verifier:$rustlsPlatformVerifierVersion")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")
@@ -81,3 +84,5 @@ dependencies {
 }
 
 apply(from = file("tauri.build.gradle.kts"))
+
+

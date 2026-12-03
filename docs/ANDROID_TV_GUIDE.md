@@ -16,8 +16,11 @@ is already wired up:
   closing the app. At the top level Android backgrounds the app, as expected.
 - **Desktop chrome disabled on Android** — minimize / maximize / close buttons
   and the drag strip are hidden; the phone/TV gets the full window.
-- **Landscape locked** — the activity stays in landscape (TVs are always
-  landscape; on phones this matches the video-app layout).
+- **No forced orientation** — the activity no longer locks to landscape.
+  TVs are physically landscape anyway; phones rotate freely and always get
+  the vertical phone layout (burger menu) at any width. The previous forced
+  landscape made phone WebViews ~800 CSS px wide, which pushed them past the
+  700 px breakpoint and rendered the desktop header on phones.
 
 ## Remote types (all supported)
 
@@ -76,32 +79,44 @@ automatically.
    ```powershell
    rustup target add aarch64-linux-android armv7-linux-androideabi
    ```
-2. **JDK 17+** — e.g. the one bundled with Android Studio.
-3. **Android SDK + NDK** — easiest via [Android Studio]
-   (SDK Manager installs platform, build-tools and NDK); the SDK also works
-   from the command line tools alone.
-4. Environment variables (the script checks them):
+2. **Tauri CLI 2**:
+   ```powershell
+   cargo install tauri-cli --version "^2"
+   ```
+3. **JDK 17+** — e.g. the one bundled with Android Studio.
+4. **Android SDK + NDK** — easiest via [Android Studio]. In SDK Manager >
+   SDK Tools, install **Android SDK Build-Tools** and **NDK (Side by side)**.
+   `NDK_HOME` must point to the installed NDK version folder
+   (for example `...\Android\Sdk\ndk\27.2.12479018`), not the `ndk` parent.
+   The SDK also works from the command line tools alone.
+5. Environment variables (the script checks them):
    ```powershell
    [Environment]::SetEnvironmentVariable("ANDROID_HOME", "$env:LOCALAPPDATA\Android\Sdk", "User")
    [Environment]::SetEnvironmentVariable("NDK_HOME",      "$env:LOCALAPPDATA\Android\Sdk\ndk\27.2.12479018", "User")
    [Environment]::SetEnvironmentVariable("JAVA_HOME",     "C:\Program Files\Android\Android Studio\jbr", "User")
    ```
 
-Then, from the `src-tauri` folder:
+Then, from the repository root, launch the build with:
 
 ```powershell
-..\android\build-android.ps1              # both ABIs, signed
-..\android\build-android.ps1 -Targets aarch64
-..\android\build-android.ps1 -Targets armv7 -NoSign
+.\android\build-android.cmd                         # both ABIs, signed; keeps the window open
+.\android\build-android.cmd -Targets aarch64
+.\android\build-android.cmd -Targets armv7 -NoSign
 ```
+
+The `.cmd` launcher uses a process-scoped execution-policy bypass for this
+local script and leaves PowerShell open so startup/build errors stay visible.
+If running from an already-open PowerShell terminal, you can invoke the script
+directly with `.\android\build-android.ps1`.
 
 What the script does:
 
 1. Verifies `cargo`, `rustup targets`, `ANDROID_HOME`, `NDK_HOME`, `JAVA_HOME`.
-2. Runs `tauri android init` the first time (generates `src-tauri/gen/android`).
-3. Patches `AndroidManifest.xml` for TV (banner, touchscreen-optional,
-   landscape) and copies the banner into `res/drawable-xhdpi/`.
-4. Runs `tauri android build --apk --target ...`.
+2. Runs `cargo tauri android init` the first time (generates `src-tauri/gen/android`).
+3. Patches `AndroidManifest.xml` for TV (banner, touchscreen-optional) and
+   copies the banner into `res/drawable-xhdpi/` (it also strips any stale
+   `android:screenOrientation` so phones are never landscape-locked).
+4. Runs `cargo tauri android build --apk --target ...`.
 5. Zip-aligns and signs the APK with the keystore (creates the keystore on
    first run), writing `CineStream-<version>-<abi>.apk` into `android-apk/`.
 

@@ -15,6 +15,7 @@
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::error::Error;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -24,6 +25,8 @@ const MANGADEX_UA: &str = "AniStream/1.0";
 const MANGADEX_API: &str = "https://api.mangadex.org";
 const MANGAPILL: &str = "https://mangapill.com";
 const FILLER_API: &str = "https://anime-watch.doncarson06.workers.dev/api/animefillerlist/shows";
+const HTML_REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
+const JSON_REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
 
 // ---- shared HTTP clients -------------------------------------------------
 // One client per user agent, built once: connections (and TLS handshakes)
@@ -54,6 +57,22 @@ fn mangadex_client() -> Result<&'static reqwest::Client, String> {
         .get_or_init(|| build_client(MANGADEX_UA))
         .as_ref()
         .map_err(Clone::clone)
+}
+
+fn format_reqwest_error(error: reqwest::Error) -> String {
+    let mut sources = Vec::new();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        sources.push(cause.to_string());
+        source = cause.source();
+    }
+
+    let message = error.without_url().to_string();
+    if sources.is_empty() {
+        message
+    } else {
+        format!("{message}: {}", sources.join(": "))
+    }
 }
 
 // ---- manga image caches --------------------------------------------------
@@ -169,14 +188,15 @@ async fn fetch_text(url: &str) -> Result<String, String> {
     let client = desktop_client()?;
     let response = client
         .get(url)
+        .timeout(HTML_REQUEST_TIMEOUT)
         .header("Accept", "text/html,application/json;q=0.9,*/*;q=0.8")
         .send()
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(format_reqwest_error)?;
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status()));
     }
-    response.text().await.map_err(|error| error.to_string())
+    response.text().await.map_err(format_reqwest_error)
 }
 
 async fn fetch_json(
@@ -186,12 +206,13 @@ async fn fetch_json(
 ) -> Result<Value, String> {
     let response = client?
         .get(url)
+        .timeout(JSON_REQUEST_TIMEOUT)
         .header("Accept", accept)
         .send()
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(format_reqwest_error)?;
     let status = response.status();
-    let body = response.text().await.map_err(|error| error.to_string())?;
+    let body = response.text().await.map_err(format_reqwest_error)?;
     if !status.is_success() {
         return Err(format!("HTTP {status}"));
     }
@@ -236,11 +257,19 @@ pub async fn mangapill_full_chapters(title: String) -> Result<Value, String> {
         return Ok(json!({ "chapters": [] }));
     }
 
+    let mut request_succeeded = false;
+    let mut request_errors = Vec::new();
     for slug in slug_candidates(&query) {
         let search_url = format!("{MANGAPILL}/search?q={}", urlencode(&slug));
         let search_html = match fetch_text(&search_url).await {
-            Ok(html) => html,
-            Err(_) => continue,
+            Ok(html) => {
+                request_succeeded = true;
+                html
+            }
+            Err(error) => {
+                request_errors.push(error);
+                continue;
+            }
         };
 
         let manga_match = regex::Regex::new(r#"href="(/manga/\d+/[^"]+)""#).unwrap();
@@ -251,8 +280,14 @@ pub async fn mangapill_full_chapters(title: String) -> Result<Value, String> {
         let manga_url = format!("{MANGAPILL}{manga_path}");
 
         let manga_html = match fetch_text(&manga_url).await {
-            Ok(html) => html,
-            Err(_) => continue,
+            Ok(html) => {
+                request_succeeded = true;
+                html
+            }
+            Err(error) => {
+                request_errors.push(error);
+                continue;
+            }
         };
 
         let chapter_regex =
@@ -279,6 +314,13 @@ pub async fn mangapill_full_chapters(title: String) -> Result<Value, String> {
         if !chapters.is_empty() {
             return Ok(json!({ "source": "mangapill", "chapters": chapters }));
         }
+    }
+
+    if !request_succeeded && !request_errors.is_empty() {
+        return Err(format!(
+            "MangaPill requests failed: {}",
+            request_errors.join("; ")
+        ));
     }
 
     Ok(json!({ "chapters": [] }))

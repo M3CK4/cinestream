@@ -37,6 +37,8 @@ const PETER_LOWE_URL: &str =
     "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext";
 const MAX_FILTER_LIST_SIZE: usize = 16 * 1024 * 1024;
 const TMDB_API_ORIGIN: &str = "https://api.themoviedb.org";
+const ANILIST_API_ORIGIN: &str = "https://graphql.anilist.co";
+const JIKAN_API_ORIGIN: &str = "https://api.jikan.moe";
 // The app's own data endpoints must never be treated as ads. Both API bases are
 // optional (offline mode runs with them unset), so read them defensively: the
 // values are embedded by build.rs from `.env` via `cargo:rustc-env` and stay
@@ -90,7 +92,13 @@ impl AdBlocker {
 
 fn is_app_api_url(url: &str) -> bool {
     let lowered = url.to_ascii_lowercase();
-    [CINESTREAM_API_BASE, ANISTREAM_API_BASE, Some(TMDB_API_ORIGIN)]
+    [
+        CINESTREAM_API_BASE,
+        ANISTREAM_API_BASE,
+        Some(TMDB_API_ORIGIN),
+        Some(ANILIST_API_ORIGIN),
+        Some(JIKAN_API_ORIGIN),
+    ]
         .into_iter()
         .flatten()
         .map(|base| base.trim().trim_end_matches('/').to_ascii_lowercase())
@@ -409,7 +417,10 @@ pub mod android {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_app_api_url, is_app_page, AdBlocker, TMDB_API_ORIGIN};
+    use super::{
+        is_app_api_url, is_app_page, AdBlocker, ANILIST_API_ORIGIN, JIKAN_API_ORIGIN,
+        TMDB_API_ORIGIN,
+    };
 
     #[test]
     fn only_app_pages_may_take_over_the_window() {
@@ -474,24 +485,32 @@ mod tests {
     fn skips_matching_for_app_data_apis() {
         let blocker = AdBlocker::new();
         blocker
-            .replace_filter_lists(&[String::from("||api.themoviedb.org^")])
+            .replace_filter_lists(&[
+                String::from("||api.themoviedb.org^"),
+                String::from("||graphql.anilist.co^"),
+                String::from("||api.jikan.moe^"),
+            ])
             .unwrap();
 
-        assert!(!blocker
-            .should_block_request(
-                "https://api.themoviedb.org/3/tv/123",
-                "https://cinestream.app/",
-                "xmlhttprequest",
-                "GET",
-            )
-            .unwrap());
+        for url in [
+            "https://api.themoviedb.org/3/tv/123",
+            "https://graphql.anilist.co/",
+            "https://api.jikan.moe/v4/anime/1",
+        ] {
+            assert!(!blocker
+                .should_block_request(url, "https://cinestream.app/", "xmlhttprequest", "GET")
+                .unwrap());
+        }
         assert!(is_app_api_url(TMDB_API_ORIGIN));
+        assert!(is_app_api_url(ANILIST_API_ORIGIN));
+        assert!(is_app_api_url(JIKAN_API_ORIGIN));
         assert!(is_app_api_url(&format!(
             "{TMDB_API_ORIGIN}/api/shows"
         )));
         assert!(!is_app_api_url(&format!(
             "{TMDB_API_ORIGIN}.attacker.example"
         )));
+        assert!(!is_app_api_url("https://graphql.anilist.co.attacker.example/"));
         assert!(!blocker
             .should_block_request(
                 &format!("{TMDB_API_ORIGIN}/api/shows"),

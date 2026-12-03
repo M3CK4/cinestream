@@ -5,9 +5,11 @@ Patch the Tauri-generated Android project for Android TV (and phones):
  1. Copy the TV banner (320x180) into res/drawable-xhdpi/banner.png
  2. <application android:banner="@drawable/banner">  (TV home-screen tile)
  3. <uses-feature touchscreen required=false>        (remote-only devices)
- 4. android:screenOrientation="landscape" on MainActivity (TVs are landscape)
+ 4. Remove android:screenOrientation from MainActivity (phones must rotate —
+    the UI has a vertical phone layout; Android TV is physically landscape
+    anyway, and a forced landscape made phone builds render the desktop UI).
 
-Idempotent: safe to run multiple times. Run AFTER `tauri android init`.
+Idempotent: safe to run multiple times. Run AFTER `cargo tauri android init`.
 
 Usage: python3 patch_android_tv.py [path-to-gen-android]
 """
@@ -42,13 +44,9 @@ def patch(manifest: Path) -> bool:
             1,
         )
 
-    # 3. landscape orientation on the main activity
-    if "android:screenOrientation" not in xml:
-        xml = xml.replace(
-            'android:name=".MainActivity"\n            android:exported="true">',
-            'android:name=".MainActivity"\n            android:exported="true"\n            android:screenOrientation="landscape">',
-            1,
-        )
+    # 4. no forced orientation: phones rotate, TVs are always landscape
+    if "android:screenOrientation" in xml:
+        xml = re.sub(r"\n\s*android:screenOrientation=\"[^\"]*\"", "", xml)
 
     if xml != original:
         manifest.write_text(xml, encoding="utf-8")
@@ -63,7 +61,7 @@ def main() -> None:
     manifest = gen_dir / "app" / "src" / "main" / "AndroidManifest.xml"
 
     if not manifest.exists():
-        sys.exit(f"ERROR: {manifest} not found - run 'tauri android init' first")
+        sys.exit(f"ERROR: {manifest} not found - run 'cargo tauri android init' first")
 
     banner_dst = res / "drawable-xhdpi" / "banner.png"
     banner_dst.parent.mkdir(parents=True, exist_ok=True)

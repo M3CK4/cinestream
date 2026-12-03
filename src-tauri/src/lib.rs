@@ -3,6 +3,17 @@ mod adblock;
 mod anime;
 use tauri::Manager;
 
+#[cfg(target_os = "android")]
+#[jni022::jni_mangle("com.cinestream.app.MainActivity")]
+pub fn initialize_rustls_platform_verifier<'local>(
+    mut env: jni022::EnvUnowned<'local>,
+    _class: jni022::objects::JClass<'local>,
+    context: jni022::objects::JObject<'local>,
+) {
+    env.with_env(|env| rustls_platform_verifier::android::init_with_env(env, context))
+        .resolve::<jni022::errors::ThrowRuntimeExAndDefault>();
+}
+
 use tauri::http::header::CONTENT_TYPE;
 use tauri::http::{Response, StatusCode};
 
@@ -188,6 +199,9 @@ pub fn run() {
             accounts::auth_login,
             accounts::auth_me,
             accounts::auth_logout,
+            accounts::session_save,
+            accounts::session_load,
+            accounts::session_clear,
             anime::mangapill_full_chapters,
             anime::mangapill_chapter_pages,
             anime::mangadex_request,
