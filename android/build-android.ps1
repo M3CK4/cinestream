@@ -5,6 +5,7 @@
 #   .\android\build-android.cmd -Targets aarch64   # modern TVs & phones only
 #   .\android\build-android.cmd -Targets armv7     # older 32-bit TVs
 #   .\android\build-android.cmd -NoSign            # skip zipalign/signing
+#   .\android\build-android.ps1 -NoPause            # suitable for CI
 #
 # Prerequisites: see docs/ANDROID_TV_GUIDE.md (Rust + targets, JDK 17+,
 # Android SDK + NDK, ANDROID_HOME / NDK_HOME / JAVA_HOME env vars).
@@ -12,7 +13,8 @@
 param(
     [ValidateSet("aarch64", "armv7", "both")]
     [string]$Targets = "both",
-    [switch]$NoSign
+    [switch]$NoSign,
+    [switch]$NoPause
 )
 
 trap {
@@ -20,6 +22,7 @@ trap {
     if ($_.ScriptStackTrace) {
         Write-Host $_.ScriptStackTrace -ForegroundColor DarkGray
     }
+    if ($NoPause) { exit 1 }
     Read-Host -Prompt "Press Enter to close"
     break
 }
@@ -177,22 +180,19 @@ foreach ($t in $targetList) {
     if ($NoSign) {
         Copy-Item -Force $unsigned $final
     } else {
-        # keystore (created on first run)
-        $keystoreDir = Join-Path (Split-Path -Parent $srcTauri) "keystore"
-        $ks          = Join-Path $keystoreDir "cinestream-release.keystore"
-        New-Item -ItemType Directory -Force -Path $keystoreDir | Out-Null
-        if (-not (Test-Path $ks)) {
-            Write-Host "== Creating signing keystore =="
-            & (Join-Path $env:JAVA_HOME "bin\keytool.exe") -genkeypair -v `
-                -keystore $ks -alias cinestream -keyalg RSA -keysize 2048 -validity 10000 `
-                -storepass cinestream123 -keypass cinestream123 `
-                -dname "CN=CineStream, OU=CineStream, O=CineStream, C=US"
+        $ks = $env:ANDROID_KEYSTORE_PATH
+        if (-not $ks -or -not (Test-Path $ks)) { Fail "Set ANDROID_KEYSTORE_PATH to your release keystore file." }
+        foreach ($name in @("ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_PASSWORD", "ANDROID_KEY_ALIAS")) {
+            if (-not [Environment]::GetEnvironmentVariable($name)) { Fail "Set $name before signing Android APKs." }
         }
         $buildTools = Join-Path $env:ANDROID_HOME "build-tools"
         $bt = (Get-ChildItem $buildTools | Sort-Object Name -Descending | Select-Object -First 1).FullName
         $aligned = Join-Path $env:TEMP "cinestream-$abi-aligned.apk"
         & (Join-Path $bt "zipalign.exe") -f -p 4 $unsigned $aligned
-        & (Join-Path $bt "apksigner.bat") sign --ks $ks --ks-pass pass:cinestream123 --out $final $aligned
+        if ($LASTEXITCODE -ne 0) { Fail "zipalign failed for $final" }
+        & (Join-Path $bt "apksigner.bat") sign --ks $ks --ks-key-alias $env:ANDROID_KEY_ALIAS `
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out $final $aligned
+        if ($LASTEXITCODE -ne 0) { Fail "signing failed for $final" }
         & (Join-Path $bt "apksigner.bat") verify $final
         if ($LASTEXITCODE -ne 0) { Fail "signing failed for $final" }
     }
@@ -203,4 +203,4 @@ Write-Host ""
 Write-Host "Done. Install on your TCL: Settings -> Device Preferences -> Security &"
 Write-Host "Restrictions -> allow Unknown sources, then open the APK from a file manager."
 Write-Host "See docs/ANDROID_TV_GUIDE.md for details."
-Read-Host -Prompt "Press Enter to exit"
+if (-not $NoPause) { Read-Host -Prompt "Press Enter to exit" }

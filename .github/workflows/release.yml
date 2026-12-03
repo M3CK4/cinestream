@@ -2,6 +2,8 @@ name: Publish CineStream
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
@@ -9,7 +11,47 @@ permissions:
   contents: write
 
 jobs:
+  release-info:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: release
+        run: |
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            tag="v${version}-build.${GITHUB_RUN_NUMBER}"
+          else
+            tag="$GITHUB_REF_NAME"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  android-signing-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate Android signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode >/dev/null 2>&1; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid base64"
+            exit 1
+          fi
+
   publish:
+    needs: [release-info, android-signing-check]
     strategy:
       fail-fast: false
       matrix:
@@ -46,9 +88,105 @@ jobs:
         with:
           projectPath: src-tauri
           tauriScript: cargo tauri
-          tagName: ${{ github.ref_name }}
-          releaseName: CineStream ${{ github.ref_name }}
+          tagName: ${{ needs.release-info.outputs.tag }}
+          releaseName: CineStream ${{ needs.release-info.outputs.tag }}
           releaseBody: See the release assets to download and install CineStream.
           releaseDraft: false
           prerelease: false
           uploadUpdaterJson: true
+
+  android:
+    needs: [release-info, publish]
+    runs-on: windows-latest
+    env:
+      CINESTREAM_API_BASE: ${{ vars.CINESTREAM_API_BASE }}
+      ANISTREAM_API_BASE: ${{ vars.ANISTREAM_API_BASE }}
+      CINESTREAM_SHARE_BASE: ${{ vars.CINESTREAM_SHARE_BASE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable with Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Install JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37 build-tools;37.0.0 ndk;27.2.12479018"
+
+      - name: Configure Android SDK environment
+        shell: pwsh
+        run: |
+          $sdk = if ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { $env:ANDROID_HOME }
+          if (-not $sdk) { throw "Android SDK setup did not set ANDROID_SDK_ROOT or ANDROID_HOME" }
+          $ndk = Join-Path $sdk "ndk\27.2.12479018"
+          if (-not (Test-Path $ndk)) { throw "Android NDK not found at $ndk" }
+          Add-Content -Path $env:GITHUB_ENV -Value "ANDROID_HOME=$sdk"
+          Add-Content -Path $env:GITHUB_ENV -Value "NDK_HOME=$ndk"
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Set Android version code
+        shell: pwsh
+        run: |
+          $config = Get-Content "src-tauri\tauri.conf.json" -Raw | ConvertFrom-Json
+          $runNumber = [int]$env:GITHUB_RUN_NUMBER
+          $versionCode = 1000 + $runNumber
+          $versionName = "$($config.version)-build.$runNumber"
+          @(
+            "tauri.android.versionCode=$versionCode"
+            "tauri.android.versionName=$versionName"
+          ) | Set-Content "src-tauri\gen\android\tauri.properties" -Encoding ASCII
+
+      - name: Build unsigned arm64 and armv7 APKs
+        shell: pwsh
+        run: .\android\build-android.ps1 -Targets both -NoSign -NoPause
+
+      - name: Sign and verify APKs
+        shell: pwsh
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          $keystore = Join-Path $env:RUNNER_TEMP "cinestream-release.jks"
+          [IO.File]::WriteAllBytes($keystore, [Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64))
+          $buildTools = Join-Path $env:ANDROID_HOME "build-tools\37.0.0"
+          $zipalign = Join-Path $buildTools "zipalign.exe"
+          $apksigner = Join-Path $buildTools "apksigner.bat"
+          $version = (Get-Content "src-tauri\tauri.conf.json" -Raw | ConvertFrom-Json).version
+
+          foreach ($abi in @("arm64", "armv7")) {
+            $apk = Join-Path $PWD "android-apk\CineStream-$version-$abi.apk"
+            if (-not (Test-Path $apk)) { throw "Expected APK not found: $apk" }
+            $aligned = Join-Path $env:RUNNER_TEMP "CineStream-$abi-aligned.apk"
+            $signed = Join-Path $env:RUNNER_TEMP "CineStream-$abi-signed.apk"
+
+            & $zipalign -f -p 4 $apk $aligned
+            if ($LASTEXITCODE -ne 0) { throw "zipalign failed for $abi" }
+            & $apksigner sign --ks $keystore --ks-key-alias $env:ANDROID_KEY_ALIAS --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out $signed $aligned
+            if ($LASTEXITCODE -ne 0) { throw "APK signing failed for $abi" }
+            & $apksigner verify $signed
+            if ($LASTEXITCODE -ne 0) { throw "APK signature verification failed for $abi" }
+            Copy-Item -Force $signed $apk
+          }
+
+      - name: Attach Android APKs to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.release-info.outputs.tag }}
+          files: |
+            android-apk/CineStream-*-arm64.apk
+            android-apk/CineStream-*-armv7.apk
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

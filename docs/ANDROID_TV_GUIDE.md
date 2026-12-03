@@ -36,16 +36,17 @@ opened on a TV, so pressing OK immediately acts on the right element. The
 hardware BACK button closes the burger menu first, then overlays, then walks
 the navigation stack.
 
-## Ready-made APKs (in `android-apk/`)
+## Release APKs
 
 | File | Devices |
 | --- | --- |
-| `CineStream-0.4.0-arm64.apk` | Most TCL / Google TVs from ~2019 onwards, modern phones |
-| `CineStream-0.4.0-armv7.apk` | Older Android TV models / TV sticks (2016-2019 era, 32-bit) |
+| `CineStream-<version>-arm64.apk` | Most TCL / Google TVs from ~2019 onwards, modern phones |
+| `CineStream-<version>-armv7.apk` | Older Android TV models / TV sticks (2016-2019 era, 32-bit) |
 
-Both are signed with `keystore/cinestream-release.keystore`
-(store + key password: `cinestream123`). For personal use this is fine; before
-publishing to a store, replace the keystore with your own and keep it private.
+GitHub releases contain signed APKs for both ABIs. The signing keystore is
+provided through repository Actions secrets and must never be committed. A
+change of signing key requires uninstalling previously installed sideloaded
+builds before installing the new APK.
 
 ## Install on a TCL Android TV / Google TV
 
@@ -104,6 +105,11 @@ Then, from the repository root, launch the build with:
 .\android\build-android.cmd -Targets armv7 -NoSign
 ```
 
+For a signed local build, set `ANDROID_KEYSTORE_PATH`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`
+in the current PowerShell session. Keep the keystore outside the repository;
+unsigned local builds can use `-NoSign`.
+
 The `.cmd` launcher uses a process-scoped execution-policy bypass for this
 local script and leaves PowerShell open so startup/build errors stay visible.
 If running from an already-open PowerShell terminal, you can invoke the script
@@ -117,8 +123,9 @@ What the script does:
    copies the banner into `res/drawable-xhdpi/` (it also strips any stale
    `android:screenOrientation` so phones are never landscape-locked).
 4. Runs `cargo tauri android build --apk --target ...`.
-5. Zip-aligns and signs the APK with the keystore (creates the keystore on
-   first run), writing `CineStream-<version>-<abi>.apk` into `android-apk/`.
+5. Writes unsigned APKs when `-NoSign` is used; otherwise zip-aligns and signs
+   them with the keystore configured through environment variables, writing
+   `CineStream-<version>-<abi>.apk` into `android-apk/`.
 
 The equivalent manual steps are the same commands; `android/patch_android_tv.py`
 is the Python twin of the manifest patch if you prefer.

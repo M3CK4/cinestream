@@ -60,7 +60,7 @@ cinestream/
 │   ├── build-android.ps1     one-shot Windows build script (init → TV patch → build → sign)
 │   └── patch_android_tv.py   Python twin of the manifest TV patch
 ├── android-apk/              ready-to-sideload APKs (arm64 + armv7, signed)
-├── keystore/                 signing keystore (change before any store release!)
+├── keystore/                 local-only signing keystore (ignored by Git)
 └── docs/
     ├── ANDROID_TV_GUIDE.md   install on TCL / phones, build & debug instructions
     └── ORIGINAL_CINESTREAM_README.md   backend/Android docs of the original app
@@ -119,7 +119,12 @@ Builds print a cargo warning for every base that is left empty, because an
 empty base silently disables that part of the sync (this is the usual reason
 "the app doesn't write into my D1 database"). The GitHub release workflow
 passes `CINESTREAM_API_BASE` / `ANISTREAM_API_BASE` from repo **variables**, so
-set both there before tagging a release.
+set both there before pushing to `main` or tagging a release. Pushes to `main`
+create uniquely tagged releases; pushing a `v*` version tag still publishes
+that tagged version. Android releases include signed arm64 and armv7 APKs;
+configure the repository Actions secrets `ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
+Keep the keystore and passwords out of Git.
 
 ## Anime & manga history in the AniStream database
 
