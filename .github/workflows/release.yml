@@ -50,37 +50,8 @@ jobs:
             exit 1
           fi
 
-  updater-signing-check:
-    runs-on: ubuntu-latest
-    env:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-    steps:
-      - name: Validate updater signing secrets
-        run: |
-          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
-            echo "::error::Missing GitHub Actions secret: TAURI_SIGNING_PRIVATE_KEY"
-            exit 1
-          fi
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2" --locked
-
-      - name: Test updater key and password
-        run: |
-          temp_dir="$(mktemp -d)"
-          trap 'rm -rf "$temp_dir"' EXIT
-          printf 'CineStream updater signing preflight\n' > "$temp_dir/payload"
-          if ! cargo tauri signer sign "$temp_dir/payload"; then
-            echo "::error::Updater signing failed. Set TAURI_SIGNING_PRIVATE_KEY to the complete private key file contents and TAURI_SIGNING_PRIVATE_KEY_PASSWORD to the matching password (empty only for an unencrypted key)."
-            exit 1
-          fi
-
   publish:
-    needs: [release-info, android-signing-check, updater-signing-check]
+    needs: [release-info, android-signing-check]
     strategy:
       fail-fast: false
       matrix:
@@ -105,6 +76,47 @@ jobs:
 
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Test updater key and password on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            throw "Missing GitHub Actions secret: TAURI_SIGNING_PRIVATE_KEY"
+          }
+          $tempDir = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $tempDir | Out-Null
+          try {
+            $payload = Join-Path $tempDir "payload"
+            Set-Content -Path $payload -Value "CineStream updater signing preflight" -NoNewline
+            cargo tauri signer sign $payload
+            if ($LASTEXITCODE -ne 0) {
+              throw "Updater signing failed. Check that TAURI_SIGNING_PRIVATE_KEY contains the complete private key and TAURI_SIGNING_PRIVATE_KEY_PASSWORD is its matching password."
+            }
+          } finally {
+            Remove-Item -LiteralPath $tempDir -Recurse -Force
+          }
+
+      - name: Test updater key and password on Unix
+        if: runner.os != 'Windows'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            echo "::error::Missing GitHub Actions secret: TAURI_SIGNING_PRIVATE_KEY"
+            exit 1
+          fi
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          printf 'CineStream updater signing preflight\n' > "$temp_dir/payload"
+          if ! cargo tauri signer sign "$temp_dir/payload"; then
+            echo "::error::Updater signing failed. Check that TAURI_SIGNING_PRIVATE_KEY contains the complete private key and TAURI_SIGNING_PRIVATE_KEY_PASSWORD is its matching password."
+            exit 1
+          fi
 
       - uses: tauri-apps/tauri-action@v1
         env:
@@ -148,7 +160,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: "platforms;android-37 build-tools;37.0.0 ndk;27.2.12479018"
+          packages: "platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018"
 
       - name: Configure Android SDK environment
         shell: pwsh
@@ -189,7 +201,7 @@ jobs:
         run: |
           $keystore = Join-Path $env:RUNNER_TEMP "cinestream-release.jks"
           [IO.File]::WriteAllBytes($keystore, [Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64))
-          $buildTools = Join-Path $env:ANDROID_HOME "build-tools\37.0.0"
+          $buildTools = Join-Path $env:ANDROID_HOME "build-tools\36.0.0"
           $zipalign = Join-Path $buildTools "zipalign.exe"
           $apksigner = Join-Path $buildTools "apksigner.bat"
           $version = (Get-Content "src-tauri\tauri.conf.json" -Raw | ConvertFrom-Json).version

@@ -17,13 +17,13 @@ val tauriProperties = Properties().apply {
 val rustlsPlatformVerifierVersion = rootProject.extra["rustlsPlatformVerifierVersion"] as String
 
 android {
-    compileSdk = 37
+    compileSdk = 36
     namespace = "com.cinestream.app"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.cinestream.app"
         minSdk = 24
-        targetSdk = 37
+        targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
