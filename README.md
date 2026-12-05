@@ -218,7 +218,11 @@ private key in the repository. If you generate a replacement key, also update
 the updater public key in `src-tauri/tauri.conf.json`. Replacing the key after
 releases have been distributed requires users on existing installs to
 manually install a release built with the new key once; those installs still
-trust the old public key.
+trust the old public key. Main-branch desktop builds use an incrementing
+prerelease app version (`next patch-build.<run number>`) so the updater can
+distinguish each build; tagged releases use the version in `tauri.conf.json`.
+The app checks shortly after launch and asks whether to install an available
+update; it does not show a permanent update button.
 
 ## Keyboard shortcuts
 
