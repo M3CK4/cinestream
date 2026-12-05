@@ -33,13 +33,17 @@ fn main() {
         println!(
             "cargo:warning=CINESTREAM_API_BASE is not set - accounts and movie/series sync run in on-device (offline) mode."
         );
-        println!("cargo:warning=Set it in <repo root>/.env to your cinestream-api worker URL to store accounts + progress in Cloudflare D1.");
+        println!(
+            "cargo:warning=Set CINESTREAM_API_BASE in the build environment to your cinestream-api worker URL. In GitHub Actions, map the repository variable to this environment variable; for local builds, an untracked root .env file is optional."
+        );
     }
     if anistream_base.is_empty() {
         println!(
             "cargo:warning=ANISTREAM_API_BASE is not set - anime/manga watch history will NOT sync to the AniStream D1 database."
         );
-        println!("cargo:warning=Set it in <repo root>/.env to your AniStream worker URL (see .env.example).");
+        println!(
+            "cargo:warning=Set ANISTREAM_API_BASE in the build environment to your AniStream worker URL. In GitHub Actions, map the repository variable to this environment variable; for local builds, an untracked root .env file is optional."
+        );
     }
     // Embed the bases into the crate itself (read via `option_env!` in
     // adblock.rs, which must never filter the app's own API requests).

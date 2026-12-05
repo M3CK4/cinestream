@@ -409,6 +409,10 @@ body.android:not(.tv) .home-layout.has-preview .preview-panel{transform:none;vis
 body.android:not(.tv) .preview-panel-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:499;opacity:0;pointer-events:none;transition:opacity .28s}
 body.android:not(.tv) .preview-panel-backdrop.open{opacity:1;pointer-events:all}
 body.android:not(.tv) .episode-selector{position:static;max-height:60vh}
+body.tv header{grid-template-columns:auto auto minmax(220px,1fr) minmax(160px,auto);grid-template-areas:"burger logo search auth";gap:16px;padding:12px 28px}
+body.tv .mobile-burger{display:flex;width:44px;height:44px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-main);color:var(--text-main);font-size:22px;line-height:1;cursor:pointer;align-items:center;justify-content:center;flex-shrink:0;grid-area:burger}
+body.tv .nav-actions .icon-nav-btn,body.tv .nav-actions .mode-switch,body.tv .nav-actions .auth-buttons{display:none}
+body.tv .header-center{max-width:520px;justify-self:center}
 
 /* =====================================================================
    ANIME + MANGA + HISTORY  (CineStream design language)
@@ -449,6 +453,11 @@ body.anime-mode .drawer-item.primary{border-color:var(--anime-color);color:var(-
 .drawer-user-row{display:flex;align-items:center;gap:10px;padding:10px 14px 4px;font-weight:700;color:var(--text-main);font-size:15px}
 .drawer-user-row .drawer-user-dot{color:var(--green);font-size:12px}
 .drawer-footnote{margin-top:auto;padding:16px 6px 4px;color:var(--text-muted);font-size:11px}
+.language-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.language-option{justify-content:center;padding:10px 8px}
+.language-option span{font-size:20px}
+.language-option.active{background:var(--bg-hover);border-color:var(--accent-color);color:var(--accent-color)}
+body.anime-mode .language-option.active{border-color:var(--anime-color);color:var(--anime-color)}
 @media (max-width:700px){
   .mobile-burger{display:flex;width:42px;height:42px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-main);color:var(--text-main);font-size:22px;line-height:1;cursor:pointer;align-items:center;justify-content:center;flex-shrink:0;grid-area:burger}
   .mobile-burger:hover{border-color:var(--accent-color);color:var(--accent-color)}
@@ -753,6 +762,13 @@ body.anime-mode .caption-picker{display:none}
     <button type="button" class="drawer-item" id="drawer-library"><span class="drawer-ico">&#128218;</span> My library</button>
   </div>
   <div class="drawer-section">
+    <div class="drawer-label">Language</div>
+    <div class="language-options" data-i18n-ignore>
+      <button type="button" class="drawer-item language-option" data-language="en" aria-pressed="false"><span aria-hidden="true">🇬🇧</span> English</button>
+      <button type="button" class="drawer-item language-option" data-language="mk" aria-pressed="false"><span aria-hidden="true">🇲🇰</span> Македонски</button>
+    </div>
+  </div>
+  <div class="drawer-section">
     <div class="drawer-label">Account</div>
     <div id="drawer-auth-guest">
       <button type="button" class="drawer-item" id="drawer-login"><span class="drawer-ico">&#128274;</span> Login</button>
@@ -953,6 +969,7 @@ body.anime-mode .caption-picker{display:none}
 </main>
 
 <script src="config.js"></script>
+<script src="i18n.js"></script>
 <script>
 // Global DOM helper: getElementById shorthand.
 // Must be global (not local to initElements) because the CineStreamApp
@@ -1449,6 +1466,9 @@ P.api = function(url, opts) {
 };
 
 P.tmdb = function(url) {
+    if (window.CineStreamI18n && window.CineStreamI18n.getLanguage() === 'mk') {
+        url = url.replace(/([?&]language=)en-US/g, '$1mk-MK');
+    }
     return fetch('https://api.themoviedb.org/3' + url + '&api_key=' + this.apiKey).then(function(r) { return r.json(); }).catch(function() { return null; });
 };
 
@@ -3878,8 +3898,9 @@ P.api = function(url, opts) {
    the AniStream worker still requires its own Bearer token, so the
    CineStream credentials are transparently registered/logged in there
    once, right after a successful CineStream login.
-   Set ANISTREAM_API_BASE in .env (build.rs) to your deployed AniStream
-   worker URL to enable this. Without it everything stays local-only.
+   Set ANISTREAM_API_BASE in the build environment (or an untracked local
+   .env file) to your deployed AniStream worker URL to enable this. Without it
+   everything stays local-only.
    ===================================================================== */
 var AniStreamSync = {
   base: function() { return (typeof ANISTREAM_BASE !== 'undefined' && ANISTREAM_BASE) || ''; },
@@ -7249,13 +7270,11 @@ if (IS_ANDROID) {
         '[data-episode]', '[data-anime-page]'
     ].join(',');
     function tvEnableFocus(root) {
-        try {
-            if (root && root.nodeType === 1) {
-                if (root.matches && root.matches(TV_FOCUSABLE) && !root.hasAttribute('tabindex')) root.setAttribute('tabindex', '0');
-                var rest = root.querySelectorAll ? root.querySelectorAll(TV_FOCUSABLE) : [];
-                for (var i = 0; i < rest.length; i++) if (!rest[i].hasAttribute('tabindex')) rest[i].setAttribute('tabindex', '0');
-            }
-        } catch (e) {}
+        if (root && root.nodeType === 1) {
+            if (root.matches && root.matches(TV_FOCUSABLE) && !root.hasAttribute('tabindex')) root.setAttribute('tabindex', '0');
+            var rest = root.querySelectorAll ? root.querySelectorAll(TV_FOCUSABLE) : [];
+            for (var i = 0; i < rest.length; i++) if (!rest[i].hasAttribute('tabindex')) rest[i].setAttribute('tabindex', '0');
+        }
     }
     tvEnableFocus(document.body);
     new MutationObserver(function(muts) {
@@ -7289,29 +7308,127 @@ if (IS_ANDROID) {
     /* ---- keep the focused element visible ---- */
     document.addEventListener('focusin', function(event) {
         if (!document.body.classList.contains('tv')) return;
-        try { event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+        if (typeof event.target.scrollIntoView === 'function') event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
 
-    /* ---- D-pad focus recovery + overlay focus -------------------
-       After a view change the WebView can leave focus on <body>, which
-       makes arrow keys feel dead. Moving any direction from <body> jumps
-       to the first sensible element; opening a modal on a TV moves focus
-       into it so OK/Enter works immediately. */
+    function tvIsVisible(element) {
+        if (!element || !element.isConnected || element.disabled) return false;
+        var rect = element.getBoundingClientRect();
+        var style = getComputedStyle(element);
+        return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+    }
+
+    function tvFocusables(container) {
+        if (!container) return [];
+        return Array.prototype.slice.call(container.querySelectorAll(
+            'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex]:not([tabindex="-1"])'
+        )).filter(tvIsVisible);
+    }
+
+    function tvFocusElement(element) {
+        if (!tvIsVisible(element)) return false;
+        element.focus();
+        if (typeof element.scrollIntoView === 'function') element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        return true;
+    }
+
+    function tvFocusFirstMedia() {
+        var first = document.querySelector('#trending-grid .media-card');
+        return tvFocusElement(first);
+    }
+
+    var tvInitialFocusPending = true;
+    var tvRandomReturnFocus = null;
+
+    function tvNearestInDirection(origin, candidates, direction, sameRow) {
+        if (!origin) return null;
+        var from = origin.getBoundingClientRect();
+        var ox = from.left + from.width / 2, oy = from.top + from.height / 2;
+        var best = null, bestScore = Infinity;
+        candidates.forEach(function(candidate) {
+            if (candidate === origin) return;
+            var rect = candidate.getBoundingClientRect();
+            var dx = rect.left + rect.width / 2 - ox;
+            var dy = rect.top + rect.height / 2 - oy;
+            var primary = direction === 'ArrowLeft' || direction === 'ArrowRight' ? dx : dy;
+            var cross = direction === 'ArrowLeft' || direction === 'ArrowRight' ? dy : dx;
+            if ((direction === 'ArrowLeft' || direction === 'ArrowUp') ? primary >= -1 : primary <= 1) return;
+            if (sameRow && Math.abs(cross) > Math.max(from.height, rect.height) * 0.65) return;
+            var score = Math.abs(primary) + Math.abs(cross) * 2.5;
+            if (score < bestScore) { best = candidate; bestScore = score; }
+        });
+        return best;
+    }
+
+    /* Spatial navigation keeps horizontal movement in its row and restores
+       focus after screens hide the element that previously held it. */
     document.addEventListener('keydown', function(event) {
         if (!document.body.classList.contains('tv')) return;
-        var arrows = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-        if (arrows.indexOf(event.key) === -1) return;
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(event.key) === -1) return;
         var active = document.activeElement;
-        if (active && active !== document.body) return;
-        if (window.MobileDrawer && MobileDrawer.isOpen()) { tvFocusFirstIn(MobileDrawer.el); return; }
+        var tag = active && active.tagName;
+        if (tag === 'SELECT' || tag === 'TEXTAREA' || (tag === 'INPUT' && active.id !== 'search-input')) return;
+        if (tag === 'INPUT' && active.id === 'search-input' && event.key !== 'ArrowDown') return;
+        if (window.Anime && Anime.mangaReaderOpen) return;
+
+        event.preventDefault();
+        if (tvInitialFocusPending && tvFocusFirstMedia()) {
+            tvInitialFocusPending = false;
+            return;
+        }
+
+        if (!tvIsVisible(active) || active === document.body || active === document.documentElement) {
+            var overlayToRestore = document.querySelector('.modal-overlay.open');
+            if (window.MobileDrawer && MobileDrawer.isOpen()) tvFocusFirstIn(MobileDrawer.el);
+            else if (overlayToRestore) tvFocusFirstIn(overlayToRestore);
+            else if (!tvFocusFirstMedia()) tvFocusFirstIn(document.querySelector('header'));
+            return;
+        }
+
+        if (tag === 'INPUT' && active.id === 'search-input' && event.key === 'ArrowDown') {
+            var searchItem = document.querySelector('.search-dropdown[style*="block"] .search-item');
+            if (tvFocusElement(searchItem)) return;
+        }
+
         var overlay = document.querySelector('.modal-overlay.open');
-        if (overlay) { tvFocusFirstIn(overlay); return; }
-        var app = window.app;
-        var grid = (app && app.trendingGrid) || document.getElementById('trending-grid');
-        var card = grid && grid.querySelector('.media-card');
-        if (card) { event.preventDefault(); card.focus(); return; }
-        var headerButton = document.querySelector('.icon-nav-btn,.mode-btn,.mobile-burger,#search-input');
-        if (headerButton) { event.preventDefault(); headerButton.focus(); }
+        var drawer = window.MobileDrawer && MobileDrawer.isOpen() ? MobileDrawer.el : null;
+        var openUserDropdown = document.querySelector('.user-dropdown.open');
+        var userDropdown = active.closest('.user-dropdown.open');
+        if (!userDropdown && openUserDropdown && active.closest('.user-menu') && event.key === 'ArrowDown') {
+            tvFocusFirstIn(openUserDropdown);
+            return;
+        }
+        var scope = overlay || drawer || userDropdown;
+        if (!scope && active.closest('#watch-view')) scope = document.getElementById('watch-view');
+        if (!scope && active.closest('header')) {
+            if (event.key === 'ArrowDown') {
+                if (!tvFocusFirstMedia()) tvFocusFirstIn(document.getElementById('trending-view'));
+                return;
+            }
+            if (event.key === 'ArrowUp') return;
+            scope = active.closest('header');
+        }
+
+        var mediaGrid = active.closest('.media-grid');
+        var continueRow = active.closest('.continue-row');
+        if (!scope && mediaGrid && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) scope = mediaGrid;
+        if (!scope && continueRow && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) scope = continueRow;
+        if (!scope) scope = document.getElementById('trending-view') || document.body;
+
+        var next = tvNearestInDirection(
+            active,
+            tvFocusables(scope),
+            event.key,
+            !!((mediaGrid || continueRow) && (event.key === 'ArrowLeft' || event.key === 'ArrowRight'))
+        );
+        if (next) { tvFocusElement(next); return; }
+
+        if (event.key === 'ArrowUp' && (mediaGrid || continueRow)) {
+            var header = document.querySelector('header');
+            tvFocusElement(tvNearestInDirection(active, tvFocusables(header), event.key, false));
+        } else if (event.key === 'ArrowUp' && userDropdown) {
+            tvFocusElement(document.getElementById('user-menu-btn'));
+        }
     }, true);
 
     /* ---- focus the first element of newly opened overlays ---- */
@@ -7336,6 +7453,104 @@ if (IS_ANDROID) {
         };
     }
 
+    var _origRenderTrendingTvFocus = P.renderTrending;
+    P.renderTrending = function() {
+        var result = _origRenderTrendingTvFocus.apply(this, arguments);
+        var self = this;
+        if (document.body.classList.contains('tv') && this.currentView === 'home') {
+            setTimeout(function() {
+                if (tvInitialFocusPending && tvFocusFirstMedia()) tvInitialFocusPending = false;
+                if (self._tvRestoreBrowseFocusPending) {
+                    var cards = document.querySelectorAll('#trending-grid .media-card');
+                    var target = null;
+                    for (var i = 0; i < cards.length; i++) {
+                        if (self._tvBrowseSelection &&
+                            cards[i].dataset.id === self._tvBrowseSelection.id &&
+                            cards[i].dataset.type === self._tvBrowseSelection.type) {
+                            target = cards[i];
+                            break;
+                        }
+                    }
+                    if (!tvFocusElement(target) && cards.length) tvFocusElement(cards[0]);
+                    if (target || cards.length) self._tvRestoreBrowseFocusPending = false;
+                }
+            }, 0);
+        }
+        return result;
+    };
+
+    var _origOpenMediaTvFocus = P.openMedia;
+    P.openMedia = function() {
+        var focusedCard = document.activeElement && document.activeElement.closest('.media-card');
+        if (focusedCard) {
+            this._tvBrowseSelection = {
+                id: focusedCard.dataset.id,
+                type: focusedCard.dataset.type
+            };
+        }
+        var result = _origOpenMediaTvFocus.apply(this, arguments);
+        if (document.body.classList.contains('tv')) {
+            var self = this;
+            setTimeout(function() { tvFocusFirstIn(self.watchView); }, 0);
+        }
+        return result;
+    };
+
+    var _origReturnToBrowseTvFocus = P.returnToBrowse;
+    P.returnToBrowse = function() {
+        this._tvRestoreBrowseFocusPending = true;
+        return _origReturnToBrowseTvFocus.apply(this, arguments);
+    };
+
+    var _origShowRandomModalReturnFocus = P.showRandomModal;
+    P.showRandomModal = function() {
+        tvRandomReturnFocus = document.activeElement;
+        return _origShowRandomModalReturnFocus.apply(this, arguments);
+    };
+
+    var _origHideRandomModalReturnFocus = P.hideRandomModal;
+    P.hideRandomModal = function() {
+        var wasOpen = this.randomModal.classList.contains('open');
+        var result = _origHideRandomModalReturnFocus.apply(this, arguments);
+        if (wasOpen && document.body.classList.contains('tv')) {
+            setTimeout(function() {
+                if (!window.app || !window.app.watchView.classList.contains('hidden')) return;
+                if (tvFocusElement(tvRandomReturnFocus)) return;
+                if (!tvFocusFirstMedia()) tvFocusElement(document.getElementById('mobile-burger'));
+            }, 0);
+        }
+        return result;
+    };
+
+    var _origLogoutTvFocus = P.logout;
+    P.logout = function() {
+        var self = this;
+        var result = _origLogoutTvFocus.apply(this, arguments);
+        if (document.body.classList.contains('tv')) {
+            (function restoreAfterLogout(attempt) {
+                if (self.user && attempt < 40) {
+                    setTimeout(function() { restoreAfterLogout(attempt + 1); }, 100);
+                    return;
+                }
+                if (!self.watchView.classList.contains('hidden')) tvFocusFirstIn(self.watchView);
+                else if (!tvFocusFirstMedia()) tvFocusElement(document.getElementById('mobile-burger'));
+            })(0);
+        }
+        return result;
+    };
+
+    var _origCloseDrawerTvFocus = MobileDrawer.close;
+    MobileDrawer.close = function() {
+        var result = _origCloseDrawerTvFocus.apply(this, arguments);
+        if (document.body.classList.contains('tv')) {
+            setTimeout(function() {
+                if (document.querySelector('.modal-overlay.open')) return;
+                tvFocusElement(document.getElementById('mobile-burger'));
+            }, 0);
+        }
+        return result;
+    };
+
     /* ---- window controls (min/max/close) do not exist on Android ---- */
     var _origInitWindowChrome = P.initWindowChrome;
     P.initWindowChrome = function() {
@@ -7356,18 +7571,16 @@ function pushHistoryView() {
 /* Focus the first visible, enabled element inside `container` (TV remotes:
    OK/Enter works immediately after a view or modal opens). */
 function tvFocusFirstIn(container) {
-    try {
-        if (!container || !document.body.classList.contains('tv')) return;
-        var candidates = container.querySelectorAll('button:not(:disabled),[tabindex]:not([tabindex="-1"]),input:not(:disabled),select:not(:disabled),a[href]');
-        for (var i = 0; i < candidates.length; i++) {
-            var el = candidates[i];
-            var rect = el.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== 'hidden') {
-                el.focus();
-                return;
-            }
+    if (!container || !document.body.classList.contains('tv')) return;
+    var candidates = container.querySelectorAll('button:not(:disabled),[tabindex]:not([tabindex="-1"]),input:not(:disabled),select:not(:disabled),a[href]');
+    for (var i = 0; i < candidates.length; i++) {
+        var el = candidates[i];
+        var rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== 'hidden') {
+            el.focus();
+            return;
         }
-    } catch (e) {}
+    }
 }
 
 window.addEventListener('popstate', function() {
@@ -7377,16 +7590,16 @@ window.addEventListener('popstate', function() {
     if (window.MobileDrawer && MobileDrawer.isOpen()) { MobileDrawer.close(); return; }
     if (typeof Anime !== 'undefined' && Anime.mangaReaderOpen) { Anime.closeMangaReader(false); return; }
     if (typeof History !== 'undefined' && History.visible) { History.close(); return; }
-    if (app.currentView === 'watch' || app.currentView === 'watch-anime') { app.returnToBrowse(); return; }
-    if (app.authModal && app.authModal.style.display === 'flex') { try { app.closeAuthModal(); } catch (e) {} return; }
-    if (app.randomModal && app.randomModal.style.display === 'flex') { try { app.closeRandomModal(); } catch (e) {} return; }
+    if ((app.watchView && !app.watchView.classList.contains('hidden')) || app.currentView === 'watch-anime') { app.returnToBrowse(); return; }
+    if (app.authModal && app.authModal.classList.contains('open')) { try { app.hideAuthModal(); } catch (e) {} return; }
+    if (app.randomModal && app.randomModal.classList.contains('open')) { try { app.hideRandomModal(); } catch (e) {} return; }
 });
 /* record entries: movies/series details, anime details, manga chapters */
 (function() {
     var _origOpenMedia = P.openMedia;
     P.openMedia = function() {
         var opened = _origOpenMedia.apply(this, arguments);
-        if (this.currentView === 'watch') pushHistoryView();
+        if (this.watchView && !this.watchView.classList.contains('hidden')) pushHistoryView();
         return opened;
     };
     if (typeof Anime !== 'undefined') {

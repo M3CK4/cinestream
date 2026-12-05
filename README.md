@@ -115,6 +115,10 @@ CINESTREAM_API_BASE=https://cinestream-api.<you>.workers.dev
 ANISTREAM_API_BASE=https://anistream.<you>.workers.dev
 ```
 
+The root `.env` is ignored by Git and is only a local-build convenience. These
+worker base URLs are public app configuration, not credentials; keep signing
+keys and passwords out of `.env` and source control.
+
 Builds print a cargo warning for every base that is left empty, because an
 empty base silently disables that part of the sync (this is the usual reason
 "the app doesn't write into my D1 database"). The GitHub release workflow

@@ -123,9 +123,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          CINESTREAM_API_BASE: ${{ secrets.CINESTREAM_API_BASE }}
-          ANISTREAM_API_BASE: ${{ secrets.ANISTREAM_API_BASE }}
-          CINESTREAM_SHARE_BASE: ${{ secrets.CINESTREAM_SHARE_BASE }}
+          CINESTREAM_API_BASE: ${{ vars.CINESTREAM_API_BASE }}
+          ANISTREAM_API_BASE: ${{ vars.ANISTREAM_API_BASE }}
+          CINESTREAM_SHARE_BASE: ${{ vars.CINESTREAM_SHARE_BASE }}
         with:
           projectPath: src-tauri
           tauriScript: cargo tauri
@@ -140,9 +140,9 @@ jobs:
     needs: [release-info, publish]
     runs-on: windows-latest
     env:
-      CINESTREAM_API_BASE: ${{ secrets.CINESTREAM_API_BASE }}
-      ANISTREAM_API_BASE: ${{ secrets.ANISTREAM_API_BASE }}
-      CINESTREAM_SHARE_BASE: ${{ secrets.CINESTREAM_SHARE_BASE }}
+      CINESTREAM_API_BASE: ${{ vars.CINESTREAM_API_BASE }}
+      ANISTREAM_API_BASE: ${{ vars.ANISTREAM_API_BASE }}
+      CINESTREAM_SHARE_BASE: ${{ vars.CINESTREAM_SHARE_BASE }}
     steps:
       - uses: actions/checkout@v4
 
