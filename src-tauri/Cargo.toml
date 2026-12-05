@@ -1,6 +1,6 @@
 [package]
 name = "cinestream-app"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2024"
 # Built against the latest stable Rust (1.100.x at release time).
 rust-version = "1.85"

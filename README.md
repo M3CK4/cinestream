@@ -215,7 +215,10 @@ and that `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` matches it before building
 installers. If this check fails, update those repository secrets using the
 contents of the private key file and its original password; do not put the
 private key in the repository. If you generate a replacement key, also update
-the updater public key in `src-tauri/tauri.conf.json`.
+the updater public key in `src-tauri/tauri.conf.json`. Replacing the key after
+releases have been distributed requires users on existing installs to
+manually install a release built with the new key once; those installs still
+trust the old public key.
 
 ## Keyboard shortcuts
 

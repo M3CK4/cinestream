@@ -319,7 +319,8 @@
     'Could not load movies & series from TMDB — check your connection and reload.': 'Филмовите и сериите не можеа да се вчитаат од TMDB — проверете ја врската и вчитајте повторно.',
     'Please select a title.': 'Изберете наслов.',
     'Genre': 'Жанр',
-    'Airing now': 'Се емитува сега'
+    'Airing now': 'Се емитува сега',
+    'Could not load captions in the selected language.': 'Не можеа да се вчитаат преводите на избраниот јазик.'
   };
 
   var mkToEn = {};

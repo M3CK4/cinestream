@@ -1247,6 +1247,11 @@ P.initListeners = function() {
             if (item) self.openMedia(item, null, null, false);
             return;
         }
+        if (document.body.classList.contains('tv')) {
+            var selected = self._findTrending(parseInt(card.dataset.id, 10), card.dataset.type);
+            if (selected) self.openMedia(selected, null, null, false);
+            return;
+        }
         self.onTrendingClick(parseInt(card.dataset.id, 10), card.dataset.type);
     }
     this.trendingGrid.addEventListener('click', cardClick);
@@ -3070,6 +3075,7 @@ P.cancelPendingPlayer = function() {
 P._setIframeSrc = function(type, id, season, episode, forceReload, resumeSeconds) {
     this._lastIframeArgs = { type: type, id: id, season: season, episode: episode };
     var self = this, server = this.getActiveServer(), url = server.buildUrl(type, id, season, episode);
+    if (document.body.classList.contains('tv')) url = url.replace(/([?&]autoplay=)false(?=(&|$))/i, '$1true');
     var generation = ++this._iframeLoadGeneration;
     var caption = server.supportsExternalSubtitles
         ? this.externalCaptions[this._captionTargetKey(type, id, season, episode)]
@@ -3091,6 +3097,38 @@ P._setIframeSrc = function(type, id, season, episode, forceReload, resumeSeconds
     }
     function begin(captionUrl) { loadPlayer(captionUrl || null); }
     function fetchCaptionThenPlay() {
+        var language = document.documentElement.lang.toLowerCase();
+        var autoLanguage = document.body.classList.contains('tv') && language !== 'en' ? language : '';
+        var savedLanguage = caption && String(caption.language || '').toLowerCase();
+        if (autoLanguage && server.supportsExternalSubtitles &&
+            (!caption || !savedLanguage || savedLanguage !== autoLanguage) &&
+            self._getOpenSubtitlesApiKey()) {
+            var target = self._activeCaptionTarget();
+            if (target) {
+                self._searchCaptionFiles(type, id, autoLanguage, season, episode).then(function(files) {
+                    var match = files.filter(function(file) {
+                        return String(file.language || '').toLowerCase() === autoLanguage;
+                    })[0];
+                    if (!match) {
+                        begin(null);
+                        return;
+                    }
+                    var language = OPENSUBTITLES_LANGUAGES.filter(function(item) {
+                        return item[0] === autoLanguage;
+                    })[0];
+                    var languageName = language ? language[1] : autoLanguage;
+                    return self._assignExternalCaption(match, target, languageName, false).then(function(url) {
+                        caption = self.externalCaptions[target.key];
+                        begin(url);
+                    });
+                }).catch(function(error) {
+                    console.error('Could not load captions in the selected language:', error);
+                    self.toast('Could not load captions in the selected language.', 'error');
+                    begin(null);
+                });
+                return;
+            }
+        }
         if (caption) {
             self._fetchCaptionVttUrl(caption).then(begin).catch(function(error) {
                 console.error('Could not load the saved external caption:', error);
@@ -7266,7 +7304,7 @@ if (IS_ANDROID) {
     var TV_FOCUSABLE = [
         '.media-card', '.search-item', '.modal-tab', '.episode-item', '.chip',
         '.server-btn', '.search-suggest-item', '.random-result', '.link-btn',
-        '.continue-remove-btn', '.season-item', '[onclick]', '[data-kind]',
+        '.continue-remove-btn', '.season-item', 'iframe', '[onclick]', '[data-kind]',
         '[data-episode]', '[data-anime-page]'
     ].join(',');
     function tvEnableFocus(root) {
@@ -7321,7 +7359,7 @@ if (IS_ANDROID) {
     function tvFocusables(container) {
         if (!container) return [];
         return Array.prototype.slice.call(container.querySelectorAll(
-            'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex]:not([tabindex="-1"])'
+            'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],iframe:not([tabindex="-1"]),[tabindex]:not([tabindex="-1"])'
         )).filter(tvIsVisible);
     }
 
@@ -7335,6 +7373,15 @@ if (IS_ANDROID) {
     function tvFocusFirstMedia() {
         var first = document.querySelector('#trending-grid .media-card');
         return tvFocusElement(first);
+    }
+
+    function tvFocusWatchPrimary() {
+        if (tvFocusElement(document.getElementById('player-mask-play'))) return true;
+        var app = window.app, iframe = document.getElementById('video-iframe');
+        var args = app && app._lastIframeArgs;
+        if (!args || !app.activeMedia || args.id !== app.activeMedia.id ||
+            args.type !== app.activeMedia.media_type) return false;
+        return tvFocusElement(iframe);
     }
 
     var tvInitialFocusPending = true;
@@ -7352,9 +7399,11 @@ if (IS_ANDROID) {
             var dy = rect.top + rect.height / 2 - oy;
             var primary = direction === 'ArrowLeft' || direction === 'ArrowRight' ? dx : dy;
             var cross = direction === 'ArrowLeft' || direction === 'ArrowRight' ? dy : dx;
+            var horizontal = direction === 'ArrowLeft' || direction === 'ArrowRight';
             if ((direction === 'ArrowLeft' || direction === 'ArrowUp') ? primary >= -1 : primary <= 1) return;
             if (sameRow && Math.abs(cross) > Math.max(from.height, rect.height) * 0.65) return;
-            var score = Math.abs(primary) + Math.abs(cross) * 2.5;
+            var score = Math.abs(primary) * (horizontal ? 1 : 2.5) +
+                Math.abs(cross) * (horizontal ? 2.5 : 1);
             if (score < bestScore) { best = candidate; bestScore = score; }
         });
         return best;
@@ -7402,6 +7451,11 @@ if (IS_ANDROID) {
         if (!scope && active.closest('#watch-view')) scope = document.getElementById('watch-view');
         if (!scope && active.closest('header')) {
             if (event.key === 'ArrowDown') {
+                var watchView = document.getElementById('watch-view');
+                if (watchView && !watchView.classList.contains('hidden')) {
+                    if (!tvFocusWatchPrimary()) tvFocusFirstIn(watchView);
+                    return;
+                }
                 if (!tvFocusFirstMedia()) tvFocusFirstIn(document.getElementById('trending-view'));
                 return;
             }
@@ -7419,7 +7473,8 @@ if (IS_ANDROID) {
             active,
             tvFocusables(scope),
             event.key,
-            !!((mediaGrid || continueRow) && (event.key === 'ArrowLeft' || event.key === 'ArrowRight'))
+            !!((mediaGrid || continueRow || drawer) &&
+                (event.key === 'ArrowLeft' || event.key === 'ArrowRight'))
         );
         if (next) { tvFocusElement(next); return; }
 
@@ -7491,7 +7546,46 @@ if (IS_ANDROID) {
         var result = _origOpenMediaTvFocus.apply(this, arguments);
         if (document.body.classList.contains('tv')) {
             var self = this;
-            setTimeout(function() { tvFocusFirstIn(self.watchView); }, 0);
+            var iframe = this.videoIframe;
+            if (iframe && typeof iframe.requestFullscreen === 'function') {
+                try {
+                    var fullscreenRequest = iframe.requestFullscreen();
+                    if (fullscreenRequest && typeof fullscreenRequest.then === 'function') {
+                        fullscreenRequest.catch(function(error) {
+                            console.warn('TV player fullscreen request failed; using app fullscreen.', error);
+                            self.toggleFullscreenMode(true);
+                        });
+                    }
+                } catch (error) {
+                    console.warn('TV player fullscreen request failed; using app fullscreen.', error);
+                    self.toggleFullscreenMode(true);
+                }
+            } else this.toggleFullscreenMode(true);
+            setTimeout(function() {
+                if (!tvFocusWatchPrimary()) tvFocusFirstIn(self.watchView);
+            }, 0);
+        }
+        return result;
+    };
+
+    var _origSetIframeSrcTvPlayback = P._setIframeSrc;
+    P._setIframeSrc = function() {
+        var result = _origSetIframeSrcTvPlayback.apply(this, arguments);
+        if (document.body.classList.contains('tv') && this._pendingPlayerStart) {
+            var self = this, pendingStart = this._pendingPlayerStart;
+            setTimeout(function() {
+                if (self._pendingPlayerStart !== pendingStart) return;
+                var frame = self.videoIframe, generation = self._iframeLoadGeneration;
+                function focusLoadedPlayer() {
+                    frame.removeEventListener('load', focusLoadedPlayer);
+                    if (generation === self._iframeLoadGeneration &&
+                        self.watchView && !self.watchView.classList.contains('hidden')) {
+                        tvFocusElement(frame);
+                    }
+                }
+                frame.addEventListener('load', focusLoadedPlayer);
+                self.startPendingPlayer();
+            }, 0);
         }
         return result;
     };
@@ -7572,7 +7666,7 @@ function pushHistoryView() {
    OK/Enter works immediately after a view or modal opens). */
 function tvFocusFirstIn(container) {
     if (!container || !document.body.classList.contains('tv')) return;
-    var candidates = container.querySelectorAll('button:not(:disabled),[tabindex]:not([tabindex="-1"]),input:not(:disabled),select:not(:disabled),a[href]');
+    var candidates = container.querySelectorAll('button:not(:disabled),[tabindex]:not([tabindex="-1"]),input:not(:disabled),select:not(:disabled),a[href],iframe:not([tabindex="-1"])');
     for (var i = 0; i < candidates.length; i++) {
         var el = candidates[i];
         var rect = el.getBoundingClientRect();
