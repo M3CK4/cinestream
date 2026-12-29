@@ -89,10 +89,87 @@ async fn check_for_updates(app: tauri::AppHandle) -> Result<Option<String>, Stri
         return Ok(update.map(|update| update.version));
     }
 
-    #[cfg(any(not(desktop), debug_assertions))]
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        let current = option_env!("CINESTREAM_APP_VERSION")
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(env!("CARGO_PKG_VERSION"));
+        let client = reqwest::Client::builder()
+            .user_agent("CineStream-Updater")
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(15))
+            .build()
+            .map_err(|error| error.to_string())?;
+        let response = client
+            .get("https://github.com/M3CK4/cinestream/releases/latest/download/latest.json")
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+        if !response.status().is_success() {
+            return Err(format!("Update check returned HTTP {}", response.status()));
+        }
+        let body = response.text().await.map_err(|error| error.to_string())?;
+        let manifest: serde_json::Value =
+            serde_json::from_str(&body).map_err(|error| error.to_string())?;
+        let Some(latest) = manifest.get("version").and_then(|v| v.as_str()) else {
+            return Ok(None);
+        };
+        if is_newer_version(latest, current) {
+            return Ok(Some(latest.trim_start_matches('v').to_string()));
+        }
+        return Ok(None);
+    }
+
+    #[cfg(all(not(target_os = "android"), any(not(desktop), debug_assertions)))]
     {
         let _ = app;
         Ok(None)
+    }
+}
+
+#[cfg(any(target_os = "android", test))]
+fn is_newer_version(remote: &str, current: &str) -> bool {
+    let parse = |raw: &str| -> Option<([u64; 3], Vec<String>)> {
+        let trimmed = raw.trim().trim_start_matches('v');
+        let (core, pre) = match trimmed.split_once('-') {
+            Some((c, p)) => (c, Some(p)),
+            None => (trimmed, None),
+        };
+        let mut nums = core.split('.');
+        let major = nums.next()?.parse().ok()?;
+        let minor = nums.next()?.parse().ok()?;
+        let patch = nums.next()?.parse().ok()?;
+        let prerelease = pre
+            .map(|p| p.split('.').map(str::to_string).collect())
+            .unwrap_or_default();
+        Some(([major, minor, patch], prerelease))
+    };
+
+    let (Some((r_core, r_pre)), Some((c_core, c_pre))) = (parse(remote), parse(current)) else {
+        return false;
+    };
+    if r_core != c_core {
+        return r_core > c_core;
+    }
+    match (r_pre.is_empty(), c_pre.is_empty()) {
+        (true, true) => false,
+        (true, false) => true,
+        (false, true) => false,
+        (false, false) => {
+            for (r, c) in r_pre.iter().zip(c_pre.iter()) {
+                if r == c {
+                    continue;
+                }
+                return match (r.parse::<u64>(), c.parse::<u64>()) {
+                    (Ok(rn), Ok(cn)) => rn > cn,
+                    (Ok(_), Err(_)) => false,
+                    (Err(_), Ok(_)) => true,
+                    (Err(_), Err(_)) => r > c,
+                };
+            }
+            r_pre.len() > c_pre.len()
+        }
     }
 }
 
@@ -242,4 +319,19 @@ fn should_block_request(
     method: String,
 ) -> Result<bool, String> {
     blocker.should_block_request(&url, &source_url, &request_type, &method)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_newer_version;
+
+    #[test]
+    fn compares_release_and_prerelease_versions() {
+        assert!(is_newer_version("0.4.3-42", "0.4.2"));
+        assert!(is_newer_version("0.4.3-43", "0.4.3-42"));
+        assert!(is_newer_version("v0.4.3", "0.4.3-42"));
+        assert!(!is_newer_version("0.4.3-42", "0.4.3-42"));
+        assert!(!is_newer_version("0.4.3-41", "0.4.3-42"));
+        assert!(!is_newer_version("0.4.2", "0.4.3-42"));
+    }
 }

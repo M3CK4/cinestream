@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-22.04, macos-latest, windows-latest]
+        platform: [ubuntu-22.04, macos-15, windows-latest]
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
@@ -90,6 +90,27 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+
+      - name: Cache Tauri bundler tools (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/tauri
+          key: tauri-tools-${{ runner.os }}-${{ runner.arch }}-v1
+
+      - name: Cache Tauri bundler tools (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/tauri
+          key: tauri-tools-${{ runner.os }}-${{ runner.arch }}-v1
+
+      - name: Cache Tauri bundler tools (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/tauri
+          key: tauri-tools-${{ runner.os }}-${{ runner.arch }}-v1
 
       - name: Install Tauri CLI
         uses: taiki-e/install-action@v2
@@ -150,8 +171,10 @@ jobs:
             fs.writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
           '
 
-      - uses: tauri-apps/tauri-action@v1
+      - name: Build and release with Tauri
+        uses: tauri-apps/tauri-action@v1
         env:
+          CARGO_INCREMENTAL: "0"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -172,6 +195,7 @@ jobs:
     needs: [release-info, android-signing-check]
     runs-on: windows-latest
     env:
+      CINESTREAM_APP_VERSION: ${{ needs.release-info.outputs.app_version }}
       CINESTREAM_API_BASE: ${{ vars.CINESTREAM_API_BASE }}
       ANISTREAM_API_BASE: ${{ vars.ANISTREAM_API_BASE }}
       CINESTREAM_SHARE_BASE: ${{ vars.CINESTREAM_SHARE_BASE }}

@@ -148,6 +148,58 @@
         window.alert = function() {};
         window.confirm = function() { return false; };
         window.prompt = function() { return null; };
+
+        // Android TV remotes send Enter/DPAD_CENTER (and media keys) rather
+        // than Spacebar, so embed players ignore OK when trying to play/pause
+        // or unmute. Handle them directly inside the player frame.
+        function toggleEmbedVideo(forceAction) {
+            var video = document.querySelector('video');
+            if (!video) return false;
+            var shouldPlay = forceAction === 'play' ? true
+                : forceAction === 'pause' ? false
+                : video.paused;
+            if (shouldPlay) {
+                if (video.muted) video.muted = false;
+                var playPromise = video.play();
+                if (playPromise && typeof playPromise.catch === 'function') {
+                    playPromise.catch(function() {
+                        video.play().catch(function() {});
+                    });
+                }
+            } else {
+                video.pause();
+            }
+            return true;
+        }
+
+        function isInteractiveTarget(el) {
+            if (!el || el.nodeType !== 1) return false;
+            var tag = el.tagName;
+            if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' ||
+                tag === 'SELECT' || tag === 'TEXTAREA') return true;
+            var role = el.getAttribute && el.getAttribute('role');
+            return role === 'button' || role === 'link' || role === 'menuitem' || role === 'option';
+        }
+
+        document.addEventListener('keydown', function(event) {
+            if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+            var key = event.key;
+            var code = event.keyCode;
+            var action = null;
+
+            if (key === 'MediaPlayPause') action = 'toggle';
+            else if (key === 'MediaPlay') action = 'play';
+            else if (key === 'MediaPause') action = 'pause';
+            else if ((key === 'Enter' || code === 13 || code === 23) &&
+                     !isInteractiveTarget(document.activeElement)) {
+                action = 'toggle';
+            }
+
+            if (action && toggleEmbedVideo(action)) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+        }, true);
     }
 
     document.addEventListener('click', function(event) {

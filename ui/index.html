@@ -84,6 +84,15 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
 .auth-submit:hover{background:#c00710}
 .auth-submit:disabled{opacity:.5;cursor:not-allowed}
 .auth-error{color:var(--accent-color);font-size:13px;text-align:center;margin-top:12px;min-height:20px}
+#update-modal{z-index:10050}
+.update-modal-card{text-align:center;padding:28px 30px}
+.update-modal-title{font-size:20px;font-weight:700;margin-bottom:10px}
+.update-modal-message{color:var(--text-muted);font-size:14px;line-height:1.55;margin-bottom:22px}
+.update-modal-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.update-modal-actions .auth-submit{width:auto;min-width:128px;padding:10px 18px}
+.update-modal-actions .update-later-btn{padding:10px 18px;border-radius:6px;border:1px solid var(--border-color);background:var(--bg-main);color:var(--text-main);font-size:15px;font-weight:600;cursor:pointer;min-width:110px}
+.update-modal-actions .update-later-btn:hover{border-color:var(--accent-color)}
+.update-modal-actions .update-later-btn:disabled{opacity:.5;cursor:not-allowed}
 .random-modal-card{width:760px;padding:0;overflow:hidden}
 .random-content{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:390px}
 .random-poster{background:var(--bg-hover);min-height:390px}
@@ -205,8 +214,6 @@ header{display:grid;grid-template-columns:minmax(150px,1fr) minmax(260px,520px) 
 .player-section{min-width:0}
 .player-container{background:#000;border-radius:8px;overflow:hidden;aspect-ratio:16/9;position:relative;width:100%}
 #video-iframe{width:100%;height:100%;border:none;display:block}
-.player-fullscreen-btn{position:absolute;top:10px;right:10px;z-index:30;display:flex;align-items:center;justify-content:center;min-height:42px;padding:8px 12px;border:1px solid rgba(255,255,255,.35);border-radius:8px;background:rgba(0,0,0,.72);color:#fff;font-size:14px;font-weight:700;cursor:pointer}
-.player-fullscreen-btn:hover{background:rgba(0,0,0,.9);border-color:#fff}
 body.player-fullscreen{overflow:hidden!important}
 body.player-fullscreen #watch-view:not(.hidden){position:fixed;inset:0;z-index:10000;display:block!important;width:100vw;height:100vh;height:100dvh;margin:0;padding:0;overflow:hidden;background:#000}
 body.player-fullscreen #watch-view .back-btn{position:absolute;top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));z-index:40;padding:10px 12px;border:1px solid rgba(255,255,255,.35);border-radius:8px;background:rgba(0,0,0,.72);color:#fff}
@@ -214,8 +221,7 @@ body.player-fullscreen #watch-view .watch-layout{position:absolute;inset:0;displ
 body.player-fullscreen #watch-view .player-section{position:absolute;inset:0;width:100%;height:100%}
 body.player-fullscreen #watch-view .player-container{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0}
 body.player-fullscreen #watch-view .server-selector,body.player-fullscreen #watch-view .watch-details,body.player-fullscreen #watch-view .watch-nav,body.player-fullscreen #watch-view .episode-selector{display:none!important}
-body.player-fullscreen #watch-view .player-fullscreen-btn{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
-body.tv.player-fullscreen #watch-view .back-btn,body.tv.player-fullscreen #watch-view .player-fullscreen-btn{display:none!important}
+body.tv.player-fullscreen #watch-view .back-btn{display:none!important}
 body.tv.player-fullscreen #video-iframe:focus{outline:none;box-shadow:none}
 .progress-bar-container{position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(255,255,255,.1);z-index:10;display:none;pointer-events:none}
 .progress-bar-container.visible{display:block}
@@ -810,6 +816,17 @@ body.anime-mode .caption-picker{display:none}
     </div>
 </div>
 
+<div class="modal-overlay" id="update-modal" role="dialog" aria-modal="true" aria-labelledby="update-modal-title">
+  <div class="modal-card update-modal-card">
+    <h2 class="update-modal-title" id="update-modal-title">Update Available</h2>
+    <p class="update-modal-message" id="update-modal-message"></p>
+    <div class="update-modal-actions">
+      <button type="button" class="auth-submit" id="update-install-btn">Install now</button>
+      <button type="button" class="update-later-btn" id="update-later-btn">Later</button>
+    </div>
+    <div class="auth-error" id="update-modal-status"></div>
+  </div>
+</div>
 <div class="modal-overlay" id="random-modal">
   <div class="modal-card random-modal-card">
     <button class="auth-close" id="random-close" aria-label="Close random picker">&times;</button>
@@ -930,7 +947,6 @@ body.anime-mode .caption-picker{display:none}
             <div class="player-section">
                 <div class="player-container">
                     <iframe id="video-iframe" src="" allowfullscreen allow="autoplay; fullscreen; picture-in-picture; encrypted-media" frameborder="0"></iframe>
-                    <button class="player-fullscreen-btn" id="player-fullscreen-btn" type="button" aria-label="Fullscreen" aria-pressed="false" title="Fullscreen">&#x26F6; Fullscreen</button>
                     <div class="progress-bar-container" id="progress-bar-container"><div class="progress-bar-fill" id="progress-bar-fill"></div></div>
                     <div id="player-mask-layer" class="player-mask" style="display:none">
                         <button class="play-icon-circle" id="player-mask-play" type="button" aria-label="Play">&#9658;</button>
@@ -1165,7 +1181,6 @@ P.initElements = function() {
     this.continueSection = $('continue-watching-section'); this.continueGrid = $('continue-grid');
     this.searchInput = $('search-input'); this.searchDropdown = $('search-dropdown'); this.searchResults = $('search-results-target');
     this.videoIframe = $('video-iframe');
-    this.playerFullscreenButton = $('player-fullscreen-btn');
     this.watchTitle = $('watch-title'); this.watchMeta = $('watch-meta'); this.watchOverview = $('watch-overview');
     this.episodeSelector = $('episode-selector'); this.watchedIndicator = $('watched-indicator'); this.libraryIndicator = $('library-indicator');
     this.autoMarkStatus = $('auto-mark-status');
@@ -1300,7 +1315,6 @@ P.initListeners = function() {
     this.watchNav.addEventListener('click', function(e) {
         var b = e.target.closest('[data-nav]'); if (b && !b.disabled) self.playAdjacent(b.dataset.nav === 'next' ? 1 : -1);
     });
-    this.playerFullscreenButton.addEventListener('click', function() { self.togglePlayerFullscreen(); });
 
     document.addEventListener('keydown', function(e) {
         if (e.key === 'F11') { e.preventDefault(); self.toggleFullscreenMode(); return; }
@@ -1310,6 +1324,7 @@ P.initListeners = function() {
                 return;
             }
             if (self._fsOn && !document.querySelector('.modal-overlay.open')) self.toggleFullscreenMode(false);
+            self.hideUpdateModal();
             self.hideAuthModal(); self.hideRandomModal(); self.closeCaptionDropdown();
             self.userDropdown.classList.remove('open'); return;
         }
@@ -1350,15 +1365,8 @@ P.initFullscreen = function() {
 P._setPlayerFullscreenState = function(on) {
     this._playerFullscreen = on;
     document.body.classList.toggle('player-fullscreen', on);
-    if (this.playerFullscreenButton) {
-        var label = on ? 'Exit fullscreen' : 'Fullscreen';
-        this.playerFullscreenButton.textContent = (on ? '\u26F6 Exit fullscreen' : '\u26F6 Fullscreen');
-        this.playerFullscreenButton.setAttribute('aria-label', label);
-        this.playerFullscreenButton.setAttribute('title', label);
-        this.playerFullscreenButton.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
     if (document.body.classList.contains('tv') && this.watchView && !this.watchView.classList.contains('hidden')) {
-        var target = on ? this.videoIframe : this.playerFullscreenButton;
+        var target = this.videoIframe;
         if (target) setTimeout(function() { try { target.focus(); } catch (e) {} }, 0);
     }
 };
@@ -1463,13 +1471,66 @@ P.checkForUpdates = function() {
 
     tauri.core.invoke('check_for_updates').then(function(version) {
         if (!version) return;
-        if (!window.confirm('CineStream ' + version + ' is available. Install it now?')) return;
-        self.toast('Installing update...', 'info');
-        return tauri.core.invoke('install_update');
+        self.showUpdateModal(version);
     }).catch(function(error) {
         console.error('CineStream updater failed:', error);
-        self.toast('Could not check for or install updates.', 'error');
     });
+};
+
+P.showUpdateModal = function(version) {
+    var overlay = $('update-modal');
+    var msg = $('update-modal-message');
+    var installBtn = $('update-install-btn');
+    var laterBtn = $('update-later-btn');
+    var status = $('update-modal-status');
+    if (!overlay || !msg || !installBtn || !laterBtn) return;
+
+    var self = this;
+    var tauri = window.__TAURI__;
+    this._updateReturnFocus = document.activeElement;
+    if (status) status.textContent = '';
+    installBtn.disabled = false;
+    laterBtn.disabled = false;
+
+    if (IS_ANDROID) {
+        msg.textContent = 'CineStream ' + version + ' is available. Download the latest APK from github.com/M3CK4/cinestream/releases/latest.';
+        installBtn.style.display = 'none';
+        laterBtn.textContent = 'OK';
+    } else {
+        msg.textContent = 'CineStream ' + version + ' is available. Install it now?';
+        installBtn.style.display = '';
+        installBtn.textContent = 'Install now';
+        laterBtn.textContent = 'Later';
+        installBtn.onclick = function() {
+            installBtn.disabled = true;
+            laterBtn.disabled = true;
+            if (status) status.textContent = 'Downloading & installing update...';
+            tauri.core.invoke('install_update').catch(function(error) {
+                console.error('CineStream updater failed:', error);
+                installBtn.disabled = false;
+                laterBtn.disabled = false;
+                if (status) status.textContent = 'Could not install the update. Please try again.';
+            });
+        };
+    }
+
+    laterBtn.onclick = function() { self.hideUpdateModal(); };
+    overlay.onclick = function(e) { if (e.target === overlay && !installBtn.disabled) self.hideUpdateModal(); };
+    overlay.classList.add('open');
+    setTimeout(function() {
+        var focusTarget = IS_ANDROID ? laterBtn : installBtn;
+        try { focusTarget.focus(); } catch (e) {}
+    }, 60);
+};
+
+P.hideUpdateModal = function() {
+    var overlay = $('update-modal');
+    if (!overlay || !overlay.classList.contains('open')) return;
+    overlay.classList.remove('open');
+    if (this._updateReturnFocus && typeof this._updateReturnFocus.focus === 'function') {
+        try { this._updateReturnFocus.focus(); } catch (e) {}
+    }
+    this._updateReturnFocus = null;
 };
 
 P.toast = function(msg, type) {
@@ -7621,7 +7682,7 @@ if (IS_ANDROID) {
         var args = app && app._lastIframeArgs;
         if (!args || !app.activeMedia || args.id !== app.activeMedia.id ||
             args.type !== app.activeMedia.media_type) return false;
-        return tvFocusElement(iframe) || tvFocusElement(document.getElementById('player-fullscreen-btn'));
+        return tvFocusElement(iframe);
     }
 
     var tvInitialFocusPending = true;
@@ -7910,6 +7971,8 @@ window.addEventListener('popstate', function() {
     if (window.MobileDrawer && MobileDrawer.isOpen()) { MobileDrawer.close(); return; }
     if (typeof Anime !== 'undefined' && Anime.mangaReaderOpen) { Anime.closeMangaReader(false); return; }
     if (typeof History !== 'undefined' && History.visible) { History.close(); return; }
+    var updateModal = document.getElementById('update-modal');
+    if (updateModal && updateModal.classList.contains('open')) { try { app.hideUpdateModal(); } catch (e) {} return; }
     if (app._playerFullscreen) { app.togglePlayerFullscreen(false); return; }
     if ((app.watchView && !app.watchView.classList.contains('hidden')) || app.currentView === 'watch-anime') { app.returnToBrowse(); return; }
     if (app.authModal && app.authModal.classList.contains('open')) { try { app.hideAuthModal(); } catch (e) {} return; }
