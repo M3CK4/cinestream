@@ -27,7 +27,11 @@ jobs:
             app_version="$(node -e '
               const match = require("./src-tauri/tauri.conf.json").version.match(/^(\d+)\.(\d+)\.(\d+)$/);
               if (!match) throw new Error("Expected a stable major.minor.patch app version");
-              console.log(`${match[1]}.${match[2]}.${Number(match[3]) + 1}-build.${process.env.GITHUB_RUN_NUMBER}`);
+              const runNumber = Number(process.env.GITHUB_RUN_NUMBER);
+              if (!Number.isInteger(runNumber) || runNumber < 0 || runNumber > 65535) {
+                throw new Error("GITHUB_RUN_NUMBER must be an integer between 0 and 65535 for the MSI target");
+              }
+              console.log(`${match[1]}.${match[2]}.${Number(match[3]) + 1}-${runNumber}`);
             ')"
             tag="v${app_version}"
           else
