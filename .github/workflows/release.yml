@@ -86,8 +86,15 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
       - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2" --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2
 
       - name: Test updater key and password on Windows
         if: runner.os == 'Windows'
@@ -162,7 +169,7 @@ jobs:
           uploadUpdaterJson: true
 
   android:
-    needs: [release-info, publish]
+    needs: [release-info, android-signing-check]
     runs-on: windows-latest
     env:
       CINESTREAM_API_BASE: ${{ vars.CINESTREAM_API_BASE }}
@@ -197,8 +204,16 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "ANDROID_HOME=$sdk"
           Add-Content -Path $env:GITHUB_ENV -Value "NDK_HOME=$ndk"
 
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          prefix-key: android
+
       - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2" --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2
 
       - name: Set Android version code
         shell: pwsh
@@ -245,6 +260,25 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "APK signature verification failed for $abi" }
             Copy-Item -Force $signed $apk
           }
+
+      - name: Upload signed Android APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apks
+          path: |
+            android-apk/CineStream-*-arm64.apk
+            android-apk/CineStream-*-armv7.apk
+          if-no-files-found: error
+
+  android-release:
+    needs: [release-info, publish, android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download signed Android APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apks
+          path: android-apk
 
       - name: Attach Android APKs to release
         uses: softprops/action-gh-release@v2
