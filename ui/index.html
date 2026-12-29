@@ -213,8 +213,10 @@ body.player-fullscreen #watch-view .back-btn{position:absolute;top:max(10px,env(
 body.player-fullscreen #watch-view .watch-layout{position:absolute;inset:0;display:block;width:100%;height:100%;margin:0}
 body.player-fullscreen #watch-view .player-section{position:absolute;inset:0;width:100%;height:100%}
 body.player-fullscreen #watch-view .player-container{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0}
-body.player-fullscreen #watch-view .server-selector,body.player-fullscreen #watch-view .watch-details{display:none!important}
+body.player-fullscreen #watch-view .server-selector,body.player-fullscreen #watch-view .watch-details,body.player-fullscreen #watch-view .watch-nav,body.player-fullscreen #watch-view .episode-selector{display:none!important}
 body.player-fullscreen #watch-view .player-fullscreen-btn{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
+body.tv.player-fullscreen #watch-view .back-btn,body.tv.player-fullscreen #watch-view .player-fullscreen-btn{display:none!important}
+body.tv.player-fullscreen #video-iframe:focus{outline:none;box-shadow:none}
 .progress-bar-container{position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(255,255,255,.1);z-index:10;display:none;pointer-events:none}
 .progress-bar-container.visible{display:block}
 .progress-bar-fill{height:100%;width:0%;background:var(--green);transition:width .5s ease;border-radius:0 2px 2px 0}
@@ -1355,11 +1357,16 @@ P._setPlayerFullscreenState = function(on) {
         this.playerFullscreenButton.setAttribute('title', label);
         this.playerFullscreenButton.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    if (document.body.classList.contains('tv') && this.watchView && !this.watchView.classList.contains('hidden')) {
+        var target = on ? this.videoIframe : this.playerFullscreenButton;
+        if (target) setTimeout(function() { try { target.focus(); } catch (e) {} }, 0);
+    }
 };
 P.togglePlayerFullscreen = function(force) {
     var on = typeof force === 'boolean' ? force : !this._playerFullscreen;
     if (on === this._playerFullscreen) return;
     this._setPlayerFullscreenState(on);
+    if (on && typeof pushHistoryView === 'function' && IS_ANDROID) pushHistoryView();
     if (on) {
         if (window.__TAURI__ && !IS_ANDROID) {
             this.toggleFullscreenMode(true);
@@ -7535,7 +7542,7 @@ if (IS_ANDROID) {
     var TV_FOCUSABLE = [
         '.media-card', '.search-item', '.modal-tab', '.episode-item', '.chip',
         '.server-btn', '.search-suggest-item', '.random-result', '.link-btn',
-        '.continue-remove-btn', '.season-item', '[onclick]', '[data-kind]',
+        '.continue-remove-btn', '.season-item', 'iframe', '[onclick]', '[data-kind]',
         '[data-episode]', '[data-anime-page]'
     ].join(',');
     function tvEnableFocus(root) {
@@ -7546,7 +7553,7 @@ if (IS_ANDROID) {
         }
     }
     var tvPlayerFrame = document.getElementById('video-iframe');
-    if (tvPlayerFrame) tvPlayerFrame.setAttribute('tabindex', '-1');
+    if (tvPlayerFrame) tvPlayerFrame.setAttribute('tabindex', '0');
     tvEnableFocus(document.body);
     new MutationObserver(function(muts) {
         for (var i = 0; i < muts.length; i++) {
@@ -7592,12 +7599,11 @@ if (IS_ANDROID) {
     function tvFocusables(container) {
         if (!container) return [];
         return Array.prototype.slice.call(container.querySelectorAll(
-            'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex]:not([tabindex="-1"])'
+            'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],iframe:not([tabindex="-1"]),[tabindex]:not([tabindex="-1"])'
         )).filter(tvIsVisible);
     }
 
     function tvFocusElement(element) {
-        if (element && element.id === 'video-iframe') return false;
         if (!tvIsVisible(element)) return false;
         element.focus();
         if (typeof element.scrollIntoView === 'function') element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -7611,11 +7617,11 @@ if (IS_ANDROID) {
 
     function tvFocusWatchPrimary() {
         if (tvFocusElement(document.getElementById('player-mask-play'))) return true;
-        var app = window.app;
+        var app = window.app, iframe = document.getElementById('video-iframe');
         var args = app && app._lastIframeArgs;
         if (!args || !app.activeMedia || args.id !== app.activeMedia.id ||
             args.type !== app.activeMedia.media_type) return false;
-        return tvFocusElement(document.getElementById('player-fullscreen-btn'));
+        return tvFocusElement(iframe) || tvFocusElement(document.getElementById('player-fullscreen-btn'));
     }
 
     var tvInitialFocusPending = true;
@@ -7653,6 +7659,7 @@ if (IS_ANDROID) {
         if (tag === 'SELECT' || tag === 'TEXTAREA' || (tag === 'INPUT' && active.id !== 'search-input')) return;
         if (tag === 'INPUT' && active.id === 'search-input' && event.key !== 'ArrowDown') return;
         if (window.Anime && Anime.mangaReaderOpen) return;
+        if (active && active.id === 'video-iframe' && document.body.classList.contains('player-fullscreen')) return;
 
         event.preventDefault();
         if (tvInitialFocusPending && tvFocusFirstMedia()) {
@@ -7781,6 +7788,7 @@ if (IS_ANDROID) {
         if (document.body.classList.contains('tv')) {
             var self = this;
             this.togglePlayerFullscreen(true);
+            this.toast('Press Back for episodes & controls', 'info');
             setTimeout(function() {
                 if (!tvFocusWatchPrimary()) tvFocusFirstIn(self.watchView);
             }, 0);
@@ -7792,20 +7800,18 @@ if (IS_ANDROID) {
     P._setIframeSrc = function() {
         var result = _origSetIframeSrcTvPlayback.apply(this, arguments);
         if (document.body.classList.contains('tv') && this._pendingPlayerStart) {
-            var self = this, pendingStart = this._pendingPlayerStart;
-            setTimeout(function() {
-                if (self._pendingPlayerStart !== pendingStart) return;
-                var frame = self.videoIframe, generation = self._iframeLoadGeneration;
-                function focusLoadedPlayer() {
-                    frame.removeEventListener('load', focusLoadedPlayer);
-                    if (generation === self._iframeLoadGeneration &&
-                        self.watchView && !self.watchView.classList.contains('hidden')) {
-                        tvFocusElement(document.getElementById('player-fullscreen-btn'));
-                    }
+            var self = this, frame = this.videoIframe, generation = this._iframeLoadGeneration;
+            function focusLoadedPlayer() {
+                frame.removeEventListener('load', focusLoadedPlayer);
+                if (generation === self._iframeLoadGeneration &&
+                    self.watchView && !self.watchView.classList.contains('hidden')) {
+                    tvFocusElement(frame);
                 }
-                frame.addEventListener('load', focusLoadedPlayer);
-                self.startPendingPlayer();
-            }, 0);
+            }
+            if (frame) frame.addEventListener('load', focusLoadedPlayer);
+            // Start synchronously inside the user action so Android WebView preserves
+            // gesture activation for autoplay and unmuted audio inside the iframe.
+            this.startPendingPlayer();
         }
         return result;
     };
@@ -7886,7 +7892,7 @@ function pushHistoryView() {
    OK/Enter works immediately after a view or modal opens). */
 function tvFocusFirstIn(container) {
     if (!container || !document.body.classList.contains('tv')) return;
-    var candidates = container.querySelectorAll('button:not(:disabled),[tabindex]:not([tabindex="-1"]),input:not(:disabled),select:not(:disabled),a[href]');
+    var candidates = container.querySelectorAll('button:not(:disabled),[tabindex]:not([tabindex="-1"]),input:not(:disabled),select:not(:disabled),a[href],iframe:not([tabindex="-1"])');
     for (var i = 0; i < candidates.length; i++) {
         var el = candidates[i];
         var rect = el.getBoundingClientRect();
@@ -7904,6 +7910,7 @@ window.addEventListener('popstate', function() {
     if (window.MobileDrawer && MobileDrawer.isOpen()) { MobileDrawer.close(); return; }
     if (typeof Anime !== 'undefined' && Anime.mangaReaderOpen) { Anime.closeMangaReader(false); return; }
     if (typeof History !== 'undefined' && History.visible) { History.close(); return; }
+    if (app._playerFullscreen) { app.togglePlayerFullscreen(false); return; }
     if ((app.watchView && !app.watchView.classList.contains('hidden')) || app.currentView === 'watch-anime') { app.returnToBrowse(); return; }
     if (app.authModal && app.authModal.classList.contains('open')) { try { app.hideAuthModal(); } catch (e) {} return; }
     if (app.randomModal && app.randomModal.classList.contains('open')) { try { app.hideRandomModal(); } catch (e) {} return; }
