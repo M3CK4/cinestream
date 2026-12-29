@@ -4137,9 +4137,18 @@ var AniStreamSync = {
         var chapters = [];
         try { watchedList = JSON.parse(row.watched_episodes || '[]') || []; } catch (e) {}
         try { chapters = JSON.parse(row.manga_read_chapters || '[]') || []; } catch (e) {}
+        var parsedUpdated = existing.updated_at || 0;
+        if (row.updated_at !== undefined && row.updated_at !== null && row.updated_at !== '') {
+          if (typeof row.updated_at === 'number') {
+            parsedUpdated = row.updated_at > 1e12 ? Math.floor(row.updated_at / 1000) : Math.floor(row.updated_at);
+          } else {
+            var dt = Date.parse(String(row.updated_at));
+            if (!isNaN(dt)) parsedUpdated = Math.floor(dt / 1000);
+          }
+        }
         Anime.catalog[malId] = {
           title: row.title || existing.title || ('Title ' + malId),
-          last_opened_ep: row.last_opened_ep || existing.last_opened_ep || 1,
+          last_opened_ep: row.last_opened_ep || existing.last_opened_ep || null,
           ani_id: row.ani_id || existing.ani_id || null,
           mangadex_id: existing.mangadex_id || null,
           provider: existing.provider || (row.ani_id ? 'ani' : 'mal'),
@@ -4157,7 +4166,7 @@ var AniStreamSync = {
           watched_to: row.watched_to || 0,
           deletedFromCatalog: row.deleted_from_catalog === 1,
           version: 1,
-          updated_at: Math.floor(Date.now() / 1000)
+          updated_at: parsedUpdated
         };
         Anime.watchedEpisodes[malId] = watchedList;
         Anime.mangaReadChapters[malId] = chapters;
@@ -4396,13 +4405,16 @@ Anime.ensureHomeData = function(page) {
 
 Anime.renderAnimeGrid = function() {
   var app = window.app, self = this;
-  var visible = this.homeItems.slice(0, app.trendingPage * 24);
+  var perPage = 24;
+  var start = Math.max(0, (app.trendingPage - 1) * perPage);
+  var visible = this.homeItems.slice(start, start + perPage);
   var html = '';
   visible.forEach(function(item) {
     var meta = (item.year || '') + (item.format ? (item.year ? ' · ' : '') + item.format : '');
     var hd = item.nextAiringEpisode ? '<div class="card-badge hd">AIRING</div>' : (item.status === 'FINISHED' && item.episodes ? '<div class="card-badge hd">HD</div>' : '');
+    var libBadge = self.isInLibrary(item.mal_id) ? '<div class="card-badge lib" title="In your library">&#128218;</div>' : '';
     html += '<div class="media-card" data-kind="anime" data-id="' + item.ani_id + '" data-mal="' + item.mal_id + '" tabindex="0" role="button">' +
-      '<div class="card-poster"><img src="' + esc(item.poster) + '" alt="" loading="lazy">' + hd + '</div>' +
+      '<div class="card-poster"><img src="' + esc(item.poster) + '" alt="" loading="lazy">' + hd + libBadge + '</div>' +
       '<div class="media-card-info"><div class="media-card-title">' + esc(item.title_english || item.title) + '</div>' +
       '<div class="media-card-meta">' + esc(meta) + '</div></div></div>';
   });
@@ -4420,10 +4432,64 @@ Anime.onHomeCardClick = function(aniId) {
   this.showAnimePreview(item);
 };
 
+Anime.hasWatchProgress = function(entry, watchedList) {
+  if (!entry) return false;
+  var hasWatchedEps = Array.isArray(watchedList) && watchedList.length > 0;
+  var hasTimestamp = Number(entry.watched_to) > 5;
+  return hasWatchedEps || hasTimestamp;
+};
+
+Anime.isInLibrary = function(malId) {
+  var entry = this.catalog[malId];
+  return !!(entry && !entry.deletedFromCatalog);
+};
+
+Anime.toggleLibrary = function(series) {
+  if (!series || !series.mal_id) return false;
+  var malId = series.mal_id;
+  var existing = this.catalog[malId];
+  if (existing && !existing.deletedFromCatalog) {
+    existing.deletedFromCatalog = true;
+    existing.updated_at = Math.floor(Date.now() / 1000);
+    this.persistCatalog(malId);
+    window.app.toast('Removed from library', 'info');
+  } else {
+    var entry = this.ensureSeriesInCatalog(series);
+    entry.deletedFromCatalog = false;
+    entry.updated_at = Math.floor(Date.now() / 1000);
+    this.catalog[malId] = entry;
+    this.persistCatalog(malId);
+    window.app.toast('Added to library', 'success');
+  }
+  if (this._previewItem && this._previewItem.mal_id === malId) this.showAnimePreview(this._previewItem);
+  if (this.activeSeries && this.activeSeries.mal_id === malId) this.updateLibraryIndicator();
+  if (window.app.currentView === 'home' && window.app.mode === 'anime') this.renderAnimeGrid();
+  if (window.app.currentView === 'library' && window.app.mode === 'anime') this.openCatalogView();
+  return this.isInLibrary(malId);
+};
+
+Anime.updateLibraryIndicator = function() {
+  var app = window.app, self = this;
+  if (!this.activeSeries || !app.libraryIndicator) { if (app.libraryIndicator) app.libraryIndicator.innerHTML = ''; return; }
+  var inLib = this.isInLibrary(this.activeSeries.mal_id);
+  app.libraryIndicator.innerHTML =
+    '<div class="library-badge ' + (inLib ? 'in-library' : 'not-in-library') + '" id="anime-library-toggle-badge">' +
+    (inLib ? '&#10003; In Library' : '+ Add to Library') + '</div>';
+  var badge = document.getElementById('anime-library-toggle-badge');
+  if (badge) badge.addEventListener('click', function() { self.toggleLibrary(self.activeSeries); });
+};
+
 Anime.getSeriesResume = function(malId) {
   var entry = this.catalog[malId];
-  if (!entry) return null;
-  return { episode: entry.watched_to_ep || entry.last_opened_ep || null, seconds: entry.watched_to || 0 };
+  var watchedList = this.watchedEpisodes[malId] || [];
+  if (!this.hasWatchProgress(entry, watchedList)) return null;
+  var ep = null;
+  if (Number(entry.watched_to) > 5 && entry.watched_to_ep) ep = Number(entry.watched_to_ep);
+  else if (watchedList.length > 0) {
+    var maxWatched = Math.max.apply(null, watchedList.map(Number).filter(Number.isFinite));
+    ep = entry.total_episodes ? Math.min(entry.total_episodes, maxWatched + 1) : maxWatched + 1;
+  } else ep = entry.last_opened_ep || null;
+  return { episode: ep, seconds: Number(entry.watched_to) || 0 };
 };
 
 /* ---------------- Anime preview panel ---------------- */
@@ -4432,13 +4498,15 @@ Anime.showAnimePreview = function(item) {
   this._previewItem = item;
   var meta = (item.year || '') + (item.format ? (item.year ? ' · ' : '') + item.format : '');
   var genres = (item.genres || []).map(function(g) { return '<span class="chip">' + esc(g) + '</span>'; }).join('');
+  var inLib = this.isInLibrary(item.mal_id);
   var chips =
     (item.score ? '<span class="chip score">★ ' + (item.score / 10).toFixed(1) + '</span>' : '') +
     (item.episodes || item.nextAiringEpisode ? '<span class="chip anime">' + esc(self.formatEpisodeCount(item)) + '</span>' : '') +
-    (item.status === 'RELEASING' ? '<span class="chip ok">Airing</span>' : '');
+    (item.status === 'RELEASING' ? '<span class="chip ok">Airing</span>' : '') +
+    (inLib ? '<span class="chip lib">&#128218; In Library</span>' : '');
   var description = self.stripHtml(item.description).substring(0, 320) + (item.description && item.description.length > 320 ? '…' : '');
   var resume = this.getSeriesResume(item.mal_id);
-  var continueLabel = resume && resume.episode ? 'Play E' + resume.episode + (resume.episode > 1 ? ' — Continue' : '') : 'Play';
+  var continueLabel = resume && resume.episode ? 'Play E' + resume.episode + ' — Continue' : 'Play';
   app.previewPanelContent.innerHTML =
     '<div class="preview-hero" data-action="anime-play">' +
       (item.banner || item.poster ? '<img src="' + esc(item.banner || item.poster) + '" alt="">' : '') +
@@ -4451,7 +4519,10 @@ Anime.showAnimePreview = function(item) {
       '<div class="preview-chips">' + chips + '</div>' +
       '<div class="preview-chips">' + genres + '</div>' +
       '<div class="preview-overview">' + esc(description || 'No synopsis available.') + '</div>' +
-      '<div class="preview-actions"><button class="preview-open-btn" data-action="anime-play">&#9654; ' + esc(continueLabel) + '</button></div>' +
+      '<div class="preview-actions">' +
+        '<button class="preview-open-btn" data-action="anime-play">&#9654; ' + esc(continueLabel) + '</button>' +
+        '<button class="preview-lib-btn' + (inLib ? ' in-library' : '') + '" data-action="anime-toggle-lib">' + (inLib ? '&#10003; In Library' : '+ Library') + '</button>' +
+      '</div>' +
       '<div class="preview-hint">Click again on the poster to open · progress and history are saved automatically</div>' +
     '</div>';
 };
@@ -4491,15 +4562,22 @@ Anime.catalogContinueEntries = function() {
     .filter(function(id) { return !self.catalog[id].deletedFromCatalog; })
     .map(function(id) {
       var entry = self.catalog[id], malId = parseInt(id, 10);
-      var watchedList = self.watchedEpisodes[malId] || [];
+      var watchedList = (self.watchedEpisodes[malId] || []).filter(function(n) { return Number.isFinite(Number(n)); });
+      var resumeSeconds = Number(entry.watched_to) || 0;
+      var resumeEpisode = null;
+      if (resumeSeconds > 5 && entry.watched_to_ep) resumeEpisode = Number(entry.watched_to_ep);
+      else if (watchedList.length > 0) {
+        var maxWatched = Math.max.apply(null, watchedList.map(Number));
+        resumeEpisode = entry.total_episodes ? Math.min(entry.total_episodes, maxWatched + 1) : maxWatched + 1;
+      } else if (entry.last_opened_ep) resumeEpisode = Number(entry.last_opened_ep);
       return {
         malId: malId,
         title: entry.title,
         poster: entry.image_url,
         total: entry.total_episodes || null,
         watchedCount: watchedList.length,
-        resumeEpisode: entry.watched_to_ep || entry.last_opened_ep || null,
-        resumeSeconds: entry.watched_to || 0,
+        resumeEpisode: resumeEpisode,
+        resumeSeconds: resumeSeconds,
         watchedList: watchedList,
         isManga: !!entry.is_manga,
         mangadexId: entry.mangadex_id || null,
@@ -4507,7 +4585,13 @@ Anime.catalogContinueEntries = function() {
         updatedAt: entry.updated_at || 0
       };
     })
-    .filter(function(entry) { return !entry.isManga && (entry.watchedCount > 0 || entry.resumeEpisode); })
+    .filter(function(entry) {
+      if (entry.isManga) return false;
+      var hasProgress = entry.watchedCount > 0 || entry.resumeSeconds > 5;
+      if (!hasProgress) return false;
+      var finished = entry.total && entry.watchedCount >= entry.total && entry.resumeSeconds <= 5;
+      return !finished;
+    })
     .sort(function(a, b) { return b.updatedAt - a.updatedAt; })
     .slice(0, 12);
 };
@@ -4549,7 +4633,7 @@ Anime.openCatalogView = function() {
     .map(function(id) { return Object.assign({ malId: parseInt(id, 10) }, self.catalog[id]); })
     .sort(function(a, b) { return (b.updated_at || 0) - (a.updated_at || 0); });
   if (!entries.length) {
-    app.trendingGrid.innerHTML = '<div class="empty-note">Your catalog is empty — search for an anime to get started.</div>';
+    app.trendingGrid.innerHTML = '<div class="empty-note">Your library is empty — click "+ Library" on any anime to save it for later, or start watching one.</div>';
     return;
   }
   var html = '';
@@ -4865,10 +4949,11 @@ Anime.openSeries = function(series, targetEpisode, targetViewPane) {
   this.activeMangaChapterIndex = -1;
   this._seriesDetails = null;
 
-  var entry = this.ensureSeriesInCatalog(series);
   var malId = series.mal_id;
-  this.catalog[malId] = entry;
-  this.persistCatalog(malId);
+  var existingEntry = this.catalog[malId] || null;
+  var imgUrl = (series.images && series.images.jpg && series.images.jpg.image_url) || series.image_url || series.poster || '';
+  var title = (existingEntry && existingEntry.title) || series.title_english || series.title;
+  this.rememberTitle(series.is_manga ? 'manga' : 'anime', malId, title, imgUrl || (existingEntry && existingEntry.image_url));
 
   var rawMinutes = 24;
   if (series.duration && parseInt(series.duration, 10) > 0) rawMinutes = parseInt(series.duration, 10);
@@ -4885,17 +4970,17 @@ Anime.openSeries = function(series, targetEpisode, targetViewPane) {
   app.progressBarFill.style.width = '0%';
   var playerSection = app.playerSection || document.querySelector('.player-section');
   if (playerSection) playerSection.classList.remove('hidden');
-  app.watchTitle.textContent = entry.title;
+  app.watchTitle.textContent = title;
   app.watchMeta.textContent = series.is_manga ? 'Manga' : 'Anime · Loading details...';
   app.watchOverview.textContent = 'Loading details...';
   app.watchedIndicator.innerHTML = '';
-  app.libraryIndicator.innerHTML = '';
+  this.updateLibraryIndicator();
   app.autoMarkStatus.innerHTML = '';
   document.getElementById('anime-badges').innerHTML = '';
   var nextEpisodeStatusEl = document.getElementById('next-episode-status');
   if (nextEpisodeStatusEl) nextEpisodeStatusEl.classList.add('hidden');
   app.kbdHint.innerHTML = 'Shortcuts: <kbd>N</kbd> next episode · <kbd>P</kbd> previous · <kbd>/</kbd> search';
-  document.title = entry.title + ' - CineStream';
+  document.title = title + ' - CineStream';
   this.updateVideoIframeSrc('');
 
   var isManga = !!series.is_manga;
@@ -4994,8 +5079,10 @@ Anime.applySeriesDetails = function(details) {
   }
   if (details.id && !this.activeSeries.ani_id) {
     this.activeSeries.ani_id = details.id;
-    if (this.catalog[malId]) this.catalog[malId].ani_id = details.id;
-    this.persistCatalog(malId);
+    if (this.catalog[malId]) {
+      this.catalog[malId].ani_id = details.id;
+      this.persistCatalog(malId);
+    }
   }
   this._seriesDetails = details;
   if (details.duration && parseInt(details.duration, 10) > 0) {
@@ -5093,7 +5180,10 @@ Anime.loadEpisodesData = function(series, targetEpisodeOverride) {
   ]).then(function(results) {
     if (!self.activeSeries || self.activeSeries.mal_id !== requestedMalId) return;
     var totalEpisodesCount = results[0], airingInfo = results[1];
-    var finalCount = Math.max(1, totalEpisodesCount || series.episodes || 12);
+    var airedEpisodeCount = airingInfo && parseInt(airingInfo.episode, 10) > 1
+      ? parseInt(airingInfo.episode, 10) - 1
+      : 0;
+    var finalCount = Math.max(1, totalEpisodesCount || knownTotal || series.episodes || 12, airedEpisodeCount);
     self.nextAiringEpisodeInfo = airingInfo;
 
     var catalogEntry = self.catalog[requestedMalId];
@@ -5320,8 +5410,10 @@ Anime.selectEpisode = function(epNum) {
 
   this.activeEpisodeNum = epNum;
   var malId = this.activeSeries.mal_id;
-  if (this.catalog[malId]) this.catalog[malId].last_opened_ep = epNum;
-  this.persistCatalog(malId);
+  if (this.catalog[malId] && !this.catalog[malId].deletedFromCatalog) {
+    this.catalog[malId].last_opened_ep = epNum;
+    this.persistCatalog(malId);
+  }
 
   var epIndex = this.activeEpisodes.findIndex(function(ep) { return ep.mal_id === epNum; });
   var epObj = this.activeEpisodes[epIndex];
@@ -5528,16 +5620,28 @@ Anime.onPlayerMessage = function(event) {
     this.track.lastCur = currentTime;
     this.track.lastDur = duration;
   }
-  if (currentTime > 5 && this.catalog[malId]) {
-    this.catalog[malId].watched_to_ep = this.activeEpisodeNum;
-    this.catalog[malId].watched_to = currentTime;
-    this.catalog[malId].updated_at = Math.floor(Date.now() / 1000);
+  if (currentTime > 5) {
+    var entry = this.catalog[malId];
+    var isNewWatch = !entry || entry.deletedFromCatalog || !(Number(entry.watched_to) > 5);
+    if (!entry) {
+      entry = this.ensureSeriesInCatalog(this.activeSeries);
+      this.catalog[malId] = entry;
+    }
+    entry.deletedFromCatalog = false;
+    entry.last_opened_ep = this.activeEpisodeNum;
+    entry.watched_to_ep = this.activeEpisodeNum;
+    entry.watched_to = currentTime;
+    entry.updated_at = Math.floor(Date.now() / 1000);
     var pct = duration > 0 ? Math.min(100, Math.round(currentTime / duration * 100)) : 0;
     app.progressBarFill.style.width = pct + '%';
     var now = Date.now();
-    if (now - this.lastSavedTimestampAt >= 15000) {
+    if (isNewWatch || now - this.lastSavedTimestampAt >= 15000) {
       this.lastSavedTimestampAt = now;
       this.persistCatalog(malId);
+      if (isNewWatch) {
+        this.updateLibraryIndicator();
+        this.renderAnimeContinueSoon();
+      }
     }
   }
   if (!this.hasCommittedEpisode && currentTime >= this.targetWatchTime) {
@@ -5559,15 +5663,19 @@ Anime.attemptIframeSeek = function(seconds) {
 Anime.commitEpisodeWatched = function() {
   var malId = this.activeSeries.mal_id;
   var epNum = this.activeEpisodeNum;
+  var entry = this.ensureSeriesInCatalog(this.activeSeries);
+  entry.deletedFromCatalog = false;
+  this.catalog[malId] = entry;
   var watchedList = this.watchedEpisodes[malId] || (this.watchedEpisodes[malId] = []);
   var already = watchedList.includes(epNum);
   if (!already) watchedList.push(epNum);
-  if (this.catalog[malId] && Number(this.catalog[malId].watched_to_ep) === Number(epNum)) {
-    this.catalog[malId].watched_to = 0;
+  if (Number(entry.watched_to_ep) === Number(epNum)) {
+    entry.watched_to = 0;
   }
-  this.catalog[malId].updated_at = Math.floor(Date.now() / 1000);
+  entry.updated_at = Math.floor(Date.now() / 1000);
   this.persistCatalog(malId);
   this.updateEpisodeGridStates();
+  this.updateLibraryIndicator();
   this.showTrackStatus('done', 'Episode ' + epNum + ' marked as watched.');
   if (!already) window.app.toast('Episode ' + epNum + ' marked as watched', 'success');
   this.renderAnimeContinue();
@@ -5829,18 +5937,28 @@ Anime.modifyEpisodeWatchState = function(epNum, shouldMark) {
   var malId = this.activeSeries.mal_id;
   var watchedList = this.watchedEpisodes[malId] || (this.watchedEpisodes[malId] = []);
   if (shouldMark) {
+    var entry = this.ensureSeriesInCatalog(this.activeSeries);
+    entry.deletedFromCatalog = false;
+    entry.updated_at = Math.floor(Date.now() / 1000);
+    this.catalog[malId] = entry;
     if (!watchedList.includes(epNum)) watchedList.push(epNum);
     window.app.toast('Episode ' + epNum + ' marked as watched', 'success');
   } else {
     this.watchedEpisodes[malId] = watchedList.filter(function(num) { return num !== epNum; });
     window.app.toast('Episode ' + epNum + ' marked unwatched', 'info');
   }
-  this.persistCatalog(malId);
+  if (this.catalog[malId]) this.persistCatalog(malId);
   this.updateEpisodeGridStates();
+  this.updateLibraryIndicator();
+  this.renderAnimeContinueSoon();
 };
 
 Anime.markAllEpisodesUpTo = function(targetEpNum) {
   var malId = this.activeSeries.mal_id;
+  var entry = this.ensureSeriesInCatalog(this.activeSeries);
+  entry.deletedFromCatalog = false;
+  entry.updated_at = Math.floor(Date.now() / 1000);
+  this.catalog[malId] = entry;
   var watchedList = this.watchedEpisodes[malId] || (this.watchedEpisodes[malId] = []);
   var added = 0;
   this.activeEpisodes.forEach(function(ep, index) {
@@ -5849,6 +5967,8 @@ Anime.markAllEpisodesUpTo = function(targetEpNum) {
   });
   this.persistCatalog(malId);
   this.updateEpisodeGridStates();
+  this.updateLibraryIndicator();
+  this.renderAnimeContinueSoon();
   window.app.toast('Marked ' + added + ' episode' + (added !== 1 ? 's' : '') + ' as watched', 'success');
 };
 
@@ -6507,24 +6627,57 @@ var History = {
     var app = window.app, self = this;
     var entries = [];
 
-    /* anime (episodes) */
-    var continueEntries = Anime.catalogContinueEntries();
-    continueEntries.forEach(function(entry) {
-      entries.push({
+    /* anime (shows that have actually been watched — not just opened/saved) */
+    var animeIds = {};
+    Object.keys(Anime.catalog || {}).forEach(function(id) { animeIds[id] = true; });
+    Object.keys(Anime.watchedEpisodes || {}).forEach(function(id) { animeIds[id] = true; });
+    var animeHistory = [];
+    Object.keys(animeIds).forEach(function(id) {
+      var malId = parseInt(id, 10);
+      if (!Number.isFinite(malId)) return;
+      var entry = Anime.catalog[id] || {};
+      var watchedList = (Anime.watchedEpisodes[id] || []).filter(function(n) { return Number.isFinite(Number(n)); });
+      var resumeSeconds = Number(entry.watched_to) || 0;
+      var hasWatched = watchedList.length > 0 || resumeSeconds > 5;
+      if (!hasWatched) return;
+      if (entry.is_manga && watchedList.length === 0 && resumeSeconds <= 5) return;
+      var cached = Anime.titleCache['anime:' + id];
+      var total = entry.total_episodes || null;
+      var watchedCount = watchedList.length;
+      var pct = total ? Math.min(100, Math.round(watchedCount / total * 100)) : 0;
+      var finished = total ? (watchedCount >= total && resumeSeconds <= 5) : false;
+      var resumeEpisode = null;
+      if (resumeSeconds > 5 && entry.watched_to_ep) resumeEpisode = Number(entry.watched_to_ep);
+      else if (watchedList.length > 0 && !finished) {
+        var maxWatched = Math.max.apply(null, watchedList.map(Number));
+        resumeEpisode = total ? Math.min(total, maxWatched + 1) : maxWatched + 1;
+      }
+      var line1 = watchedCount > 0
+        ? (total ? watchedCount + '/' + total + ' episodes (' + pct + '%)' : watchedCount + ' episodes watched')
+        : ('Episode ' + (entry.watched_to_ep || 1) + ' · ' + Anime.formatSecondsToTimestamp(resumeSeconds) + ' watched');
+      var line2 = !finished && resumeEpisode
+        ? (resumeSeconds > 5 && watchedList.indexOf(resumeEpisode) === -1
+            ? 'Resume: Episode ' + resumeEpisode + ' · ' + Anime.formatSecondsToTimestamp(resumeSeconds)
+            : 'Up next: Episode ' + resumeEpisode)
+        : (finished ? 'Completed' : null);
+      animeHistory.push({
         kind: 'anime',
-        malId: entry.malId,
-        title: entry.title,
-        poster: entry.poster,
-        line1: entry.total ? entry.watchedCount + '/' + entry.total + ' episodes' + (entry.total ? ' (' + Math.min(100, Math.round(entry.watchedCount / entry.total * 100)) + '%)' : '') : entry.watchedCount + ' episodes watched',
-        line2: entry.resumeEpisode ? 'Up next: Episode ' + entry.resumeEpisode : null,
-        progressPct: entry.total ? Math.min(100, Math.round(entry.watchedCount / entry.total * 100)) : 0,
-        finished: entry.total ? entry.watchedCount >= entry.total : false,
+        malId: malId,
+        title: entry.title || (cached && cached.title) || ('Title ' + malId),
+        poster: entry.image_url || (cached && cached.poster) || null,
+        line1: line1,
+        line2: line2,
+        progressPct: pct,
+        finished: finished,
+        updatedAt: entry.updated_at || 0,
         removeAction: 'anime',
         open: function() {
-          Anime.openSeries(Anime.seriesFromCatalog(entry.malId), Anime.determineTargetEpisode(entry.malId, entry.total || 12));
+          Anime.openSeries(Anime.seriesFromCatalog(malId), Anime.determineTargetEpisode(malId, total || 12));
         }
       });
     });
+    animeHistory.sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+    animeHistory.forEach(function(item) { entries.push(item); });
 
     /* manga */
     Object.keys(Anime.catalog).forEach(function(id) {
@@ -6745,9 +6898,14 @@ var History = {
     if (!entry) return;
     if (entry.removeAction === 'anime') {
       if (confirm('Remove "' + entry.title + '" and its watched episodes from history?')) {
-        Anime.removeContinueEntry(entry.malId);
+        if (Anime.catalog[entry.malId]) {
+          Anime.catalog[entry.malId].deletedFromCatalog = true;
+          Anime.catalog[entry.malId].watched_to = 0;
+          Anime.catalog[entry.malId].watched_to_ep = null;
+        }
         delete Anime.watchedEpisodes[entry.malId];
         Anime.saveAll();
+        Anime.renderAnimeContinue();
         if (window.AniStreamSync) AniStreamSync.pushNow(entry.malId);
         this.render();
       }
@@ -7055,6 +7213,21 @@ function bindAnimeModuleListeners() {
 
   /* anime cards on home / search / catalog grids */
   app.trendingGrid.addEventListener('click', function(e) {
+    var removeCatalog = e.target.closest('[data-remove-catalog]');
+    if (removeCatalog) {
+      e.stopPropagation();
+      var catalogCard = removeCatalog.closest('.media-card');
+      if (catalogCard && catalogCard.dataset.mal) {
+        var malId = parseInt(catalogCard.dataset.mal, 10);
+        if (confirm('Remove this title from your library?')) {
+          if (Anime.catalog[malId]) Anime.catalog[malId].deletedFromCatalog = true;
+          Anime.saveAll();
+          if (window.AniStreamSync) AniStreamSync.pushNow(malId);
+          Anime.openCatalogView();
+        }
+      }
+      return;
+    }
     var card = e.target.closest('.media-card');
     if (!card || !card.dataset.kind) return;
     var kind = card.dataset.kind;
@@ -7073,20 +7246,6 @@ function bindAnimeModuleListeners() {
       if (card && card.dataset.mal) Anime.removeContinueEntry(parseInt(card.dataset.mal, 10));
       return;
     }
-    var removeCatalog = e.target.closest('[data-remove-catalog]');
-    if (removeCatalog) {
-      var catalogCard = removeCatalog.closest('.media-card');
-      if (catalogCard && catalogCard.dataset.mal) {
-        var malId = parseInt(catalogCard.dataset.mal, 10);
-        if (confirm('Remove this title from your catalog?')) {
-          if (Anime.catalog[malId]) Anime.catalog[malId].deletedFromCatalog = true;
-          Anime.saveAll();
-          if (window.AniStreamSync) AniStreamSync.pushNow(malId);
-          Anime.openCatalogView();
-        }
-      }
-      return;
-    }
     var card = e.target.closest('.media-card');
     if (!card || card.dataset.kind !== 'anime-continue') return;
     var malId = parseInt(card.dataset.mal, 10);
@@ -7097,7 +7256,8 @@ function bindAnimeModuleListeners() {
 
   /* anime preview panel actions */
   app.previewPanel.addEventListener('click', function(e) {
-    if (e.target.closest('[data-action="anime-play"]')) { Anime.openSeriesFromPreview(); }
+    if (e.target.closest('[data-action="anime-play"]')) { Anime.openSeriesFromPreview(); return; }
+    if (e.target.closest('[data-action="anime-toggle-lib"]')) { if (Anime._previewItem) Anime.toggleLibrary(Anime._previewItem); }
   });
 
   /* anime suggestion rows */
@@ -7119,14 +7279,18 @@ function bindAnimeModuleListeners() {
   window.addEventListener('message', function(event) { Anime.onPlayerMessage(event); });
 
   /* anime filter selects (list range + show type) */
-  document.getElementById('anime-filter').addEventListener('change', function(e) {
+  var animeRangeEl = document.getElementById('anime-filter');
+  var animeTypeEl = document.getElementById('anime-type-filter');
+  if (animeRangeEl) animeRangeEl.value = Anime.homeRange;
+  if (animeTypeEl) animeTypeEl.value = Anime.homeType;
+  animeRangeEl.addEventListener('change', function(e) {
     Anime.homeRange = e.target.value;
     Anime.homeItems = [];
     Anime.homeNextPage = 1;
     Anime.homeTotalPages = null;
     Anime.loadAnimeHome(1);
   });
-  document.getElementById('anime-type-filter').addEventListener('change', function(e) {
+  animeTypeEl.addEventListener('change', function(e) {
     Anime.homeType = e.target.value;
     localStorage.setItem('cinestream_anime_type', Anime.homeType);
     Anime.homeItems = [];
@@ -7135,17 +7299,18 @@ function bindAnimeModuleListeners() {
     Anime.loadAnimeHome(1);
   });
 
-  /* anime pagination (Load more) */
-  document.getElementById('pagination-top').addEventListener('click', function(e) {
+  /* anime pagination */
+  function handleAnimePageClick(e) {
     if (window.app.mode !== 'anime') return;
     var button = e.target.closest('[data-anime-page]');
-    if (button) { window.app.trendingPage = parseInt(button.dataset.animePage, 10); Anime.renderAnimeGrid(); window.app.renderPagination(); }
-  });
-  document.getElementById('pagination-bottom').addEventListener('click', function(e) {
-    if (window.app.mode !== 'anime') return;
-    var button = e.target.closest('[data-anime-page]');
-    if (button) { window.app.trendingPage = parseInt(button.dataset.animePage, 10); Anime.renderAnimeGrid(); window.app.renderPagination(); }
-  });
+    if (!button) return;
+    var targetPage = parseInt(button.dataset.animePage, 10);
+    if (!Number.isFinite(targetPage) || targetPage < 1) return;
+    Anime.loadAnimeHome(targetPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  document.getElementById('pagination-top').addEventListener('click', handleAnimePageClick);
+  document.getElementById('pagination-bottom').addEventListener('click', handleAnimePageClick);
 
   /* keyboard: manga paging + anime episode nav */
   document.addEventListener('keydown', function(event) {
@@ -7190,8 +7355,13 @@ function bindAnimeModuleListeners() {
       if (loading) html += '<button class="page-btn" disabled>Loading...</button>';
       if (Anime.homeItems.length) {
         if (window.app.trendingPage > 1) html += '<button class="page-btn" data-anime-page="' + (window.app.trendingPage - 1) + '">&#8592; Prev</button>';
-        html += '<span class="page-indicator">Page ' + window.app.trendingPage + '</span>';
-        var exhausted = Anime.homeTotalPages !== null && Anime.homeNextPage > Anime.homeTotalPages;
+        var pageLabel = Anime.homeTotalPages !== null
+          ? 'Page ' + window.app.trendingPage + ' / ' + Anime.homeTotalPages
+          : 'Page ' + window.app.trendingPage;
+        html += '<span class="page-indicator">' + pageLabel + '</span>';
+        var exhausted = Anime.homeTotalPages !== null
+          ? window.app.trendingPage >= Anime.homeTotalPages
+          : false;
         if (!exhausted) html += '<button class="page-btn" data-anime-page="' + (window.app.trendingPage + 1) + '">Next &#8594;</button>';
       }
       document.getElementById('pagination-top').innerHTML = html;
