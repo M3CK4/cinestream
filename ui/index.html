@@ -1461,7 +1461,7 @@ P.init = function() {
         else self.loadTrending(1);
     });
     if (window.__TAURI__ && window.__TAURI__.core) {
-        setTimeout(function() { self.checkForUpdates(); }, 5000);
+        setTimeout(function() { self.checkForUpdates(); }, 300);
     }
 };
 

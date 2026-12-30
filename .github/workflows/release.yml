@@ -289,6 +289,7 @@ jobs:
 
   android-release:
     needs: [release-info, publish, android]
+    if: ${{ !cancelled() && needs.release-info.result == 'success' && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download signed Android APKs

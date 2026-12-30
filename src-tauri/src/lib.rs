@@ -97,25 +97,53 @@ async fn check_for_updates(app: tauri::AppHandle) -> Result<Option<String>, Stri
             .unwrap_or(env!("CARGO_PKG_VERSION"));
         let client = reqwest::Client::builder()
             .user_agent("CineStream-Updater")
-            .connect_timeout(std::time::Duration::from_secs(10))
-            .timeout(std::time::Duration::from_secs(15))
+            .connect_timeout(std::time::Duration::from_secs(5))
+            .timeout(std::time::Duration::from_secs(8))
             .build()
             .map_err(|error| error.to_string())?;
-        let response = client
+
+        // Try the Tauri updater manifest first, then fall back to the GitHub
+        // Releases API (covers releases where only Android APKs were attached).
+        let mut latest_version: Option<String> = None;
+        if let Ok(response) = client
             .get("https://github.com/M3CK4/cinestream/releases/latest/download/latest.json")
             .send()
             .await
-            .map_err(|error| error.to_string())?;
-        if !response.status().is_success() {
-            return Err(format!("Update check returned HTTP {}", response.status()));
+        {
+            if response.status().is_success() {
+                if let Ok(body) = response.text().await {
+                    if let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&body) {
+                        latest_version = manifest
+                            .get("version")
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string);
+                    }
+                }
+            }
         }
-        let body = response.text().await.map_err(|error| error.to_string())?;
-        let manifest: serde_json::Value =
-            serde_json::from_str(&body).map_err(|error| error.to_string())?;
-        let Some(latest) = manifest.get("version").and_then(|v| v.as_str()) else {
+        if latest_version.is_none() {
+            let response = client
+                .get("https://api.github.com/repos/M3CK4/cinestream/releases/latest")
+                .header("Accept", "application/vnd.github+json")
+                .send()
+                .await
+                .map_err(|error| error.to_string())?;
+            if !response.status().is_success() {
+                return Err(format!("Update check returned HTTP {}", response.status()));
+            }
+            let body = response.text().await.map_err(|error| error.to_string())?;
+            let release: serde_json::Value =
+                serde_json::from_str(&body).map_err(|error| error.to_string())?;
+            latest_version = release
+                .get("tag_name")
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+        }
+
+        let Some(latest) = latest_version else {
             return Ok(None);
         };
-        if is_newer_version(latest, current) {
+        if is_newer_version(&latest, current) {
             return Ok(Some(latest.trim_start_matches('v').to_string()));
         }
         return Ok(None);
