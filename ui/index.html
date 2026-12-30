@@ -1011,6 +1011,7 @@ var DOT = ' \u00B7 ';
 var PAGE_SIZE = 25;                 // 5 x 5 grid
 var TRENDING_MAX_TMDB_PAGES = 25;
 var WATCHED_AT = 0.8;               // mark as watched at 80%
+var AUTO_NEXT_AT = 0.95;            // auto-advance to next episode at 95%
 var CONTINUE_MIN_SECONDS = 60;      // show in "Continue Watching" after 1 minute of playback
 var OPENSUBTITLES_BASE = 'https://api.opensubtitles.com/api/v1';
 var OPENSUBTITLES_KEY_STORAGE = 'cinestream_opensubtitles_api_key_v1';
@@ -3131,6 +3132,7 @@ P.playEpisode = function(season, episode, title) {
     this._deferredTracking = { tmdbId: id, type: 'tv', season: season, episode: episode, title: title || this.episodeTitles[season + '-' + episode] || '', runtime: 0 };
     this.saveState();
     this._syncEpisodeUI();
+    if (document.body.classList.contains('tv')) this.togglePlayerFullscreen(true);
 };
 P.playAdjacent = function(dir) {
     if (!this.activeMedia || this.activeMedia.media_type !== 'tv') return;
@@ -3553,6 +3555,16 @@ P._onPlayerSample = function(s) {
     this._renderProgress(false);
     if (s.cur != null) this._handleContinueProgress(t);
     if (s.pct >= WATCHED_AT) this._completeCurrent();
+    if (t.type === 'tv' && !t.autoAdvanced && s.pct >= AUTO_NEXT_AT) this._autoAdvanceEpisode(t);
+};
+
+P._autoAdvanceEpisode = function(t) {
+    var next = this._episodeAfter(t.season, t.episode);
+    if (!next) return;
+    t.autoAdvanced = true;
+    this._completeCurrent();
+    this.toast('Playing next episode: S' + next.season + ' E' + next.episode, 'info');
+    this.playEpisode(next.season, next.episode);
 };
 
 // The player moved on to another episode (its own NEXT button / autoplay): follow it.
@@ -3597,6 +3609,7 @@ P._estimateTick = function() {
     this._renderProgress(true);
     this._handleContinueProgress(t);
     if (t.lastPct >= WATCHED_AT) this._completeCurrent();
+    if (t.type === 'tv' && !t.autoAdvanced && t.lastPct >= AUTO_NEXT_AT) this._autoAdvanceEpisode(t);
 };
 P.toggleEstimate = function() {
     this.estimateEnabled = !this.estimateEnabled;
@@ -5472,9 +5485,11 @@ Anime.selectEpisode = function(epNum) {
   var app = window.app;
   if (!this.activeSeries || this.activeSeries.is_manga) return;
   this.hasCommittedEpisode = false;
+  this.hasAutoAdvanced = false;
   this.hasAppliedInitialSeek = false;
   this.clearEmbedFailoverTimer();
   this.updateVideoIframeSrc('');
+  if (document.body.classList.contains('tv')) app.togglePlayerFullscreen(true);
 
   this.activeEpisodeNum = epNum;
   var malId = this.activeSeries.mal_id;
@@ -5514,6 +5529,20 @@ Anime.selectEpisode = function(epNum) {
    (episode already playing) or wait behind the click-to-play mask. */
 Anime.stageOrApplyEmbed = function() {
   var app = window.app;
+  if (document.body.classList.contains('tv')) {
+    var frame = app.videoIframe;
+    if (frame) {
+      var focusAnimeFrame = function() {
+        frame.removeEventListener('load', focusAnimeFrame);
+        if (app.watchView && !app.watchView.classList.contains('hidden')) {
+          try { frame.focus(); } catch (e) {}
+        }
+      };
+      frame.addEventListener('load', focusAnimeFrame);
+    }
+    this.startPlaybackFromMask();
+    return;
+  }
   if (this._playbackStarted && !(app._isMaskVisible && app._isMaskVisible())) {
     this._pendingEmbedStart = false;
     this.applyCurrentEmbedCandidate();
@@ -5715,6 +5744,15 @@ Anime.onPlayerMessage = function(event) {
   if (!this.hasCommittedEpisode && currentTime >= this.targetWatchTime) {
     this.hasCommittedEpisode = true;
     this.commitEpisodeWatched();
+  }
+  if (!this._isAnimeMovie && !this.hasAutoAdvanced && duration > 0 && currentTime / duration >= AUTO_NEXT_AT) {
+    var nextEp = this.activeEpisodeNum + 1;
+    if (nextEp <= this.activeEpisodes.length) {
+      this.hasAutoAdvanced = true;
+      if (!this.hasCommittedEpisode) { this.hasCommittedEpisode = true; this.commitEpisodeWatched(); }
+      app.toast('Playing next episode: Episode ' + nextEp, 'info');
+      this.selectEpisode(nextEp);
+    }
   }
 };
 
@@ -7679,6 +7717,7 @@ if (IS_ANDROID) {
     function tvFocusWatchPrimary() {
         if (tvFocusElement(document.getElementById('player-mask-play'))) return true;
         var app = window.app, iframe = document.getElementById('video-iframe');
+        if (app && app.currentView === 'watch-anime') return tvFocusElement(iframe);
         var args = app && app._lastIframeArgs;
         if (!args || !app.activeMedia || args.id !== app.activeMedia.id ||
             args.type !== app.activeMedia.media_type) return false;
@@ -7856,6 +7895,28 @@ if (IS_ANDROID) {
         }
         return result;
     };
+
+    if (typeof Anime !== 'undefined' && Anime.openSeries) {
+        var _origOpenAnimeSeriesTvFocus = Anime.openSeries;
+        Anime.openSeries = function(series) {
+            var focusedCard = document.activeElement && document.activeElement.closest('.media-card');
+            if (focusedCard && window.app) {
+                window.app._tvBrowseSelection = {
+                    id: focusedCard.dataset.id,
+                    type: focusedCard.dataset.type
+                };
+            }
+            var result = _origOpenAnimeSeriesTvFocus.apply(this, arguments);
+            if (document.body.classList.contains('tv') && series && !series.is_manga && window.app) {
+                window.app.togglePlayerFullscreen(true);
+                window.app.toast('Press Back for episodes & controls', 'info');
+                setTimeout(function() {
+                    if (!tvFocusWatchPrimary()) tvFocusFirstIn(window.app.watchView);
+                }, 0);
+            }
+            return result;
+        };
+    }
 
     var _origSetIframeSrcTvPlayback = P._setIframeSrc;
     P._setIframeSrc = function() {
