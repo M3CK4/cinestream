@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-22.04, macos-15, windows-latest]
+        platform: [ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
@@ -96,13 +96,6 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/tauri
-          key: tauri-tools-${{ runner.os }}-${{ runner.arch }}-v1
-
-      - name: Cache Tauri bundler tools (macOS)
-        if: runner.os == 'macOS'
-        uses: actions/cache@v4
-        with:
-          path: ~/Library/Caches/tauri
           key: tauri-tools-${{ runner.os }}-${{ runner.arch }}-v1
 
       - name: Cache Tauri bundler tools (Windows)
