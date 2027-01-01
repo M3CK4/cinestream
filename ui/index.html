@@ -223,6 +223,9 @@ body.player-fullscreen #watch-view .player-container{position:absolute;inset:0;w
 body.player-fullscreen #watch-view .server-selector,body.player-fullscreen #watch-view .watch-details,body.player-fullscreen #watch-view .watch-nav,body.player-fullscreen #watch-view .episode-selector{display:none!important}
 body.tv.player-fullscreen #watch-view .back-btn{display:none!important}
 body.tv.player-fullscreen #video-iframe:focus{outline:none;box-shadow:none}
+body.tv.player-fullscreen #watch-view .progress-bar-container{display:none!important}
+#tv-fullscreen-btn{display:none}
+body.tv #tv-fullscreen-btn{display:inline-flex;align-items:center;gap:6px}
 .progress-bar-container{position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(255,255,255,.1);z-index:10;display:none;pointer-events:none}
 .progress-bar-container.visible{display:block}
 .progress-bar-fill{height:100%;width:0%;background:var(--green);transition:width .5s ease;border-radius:0 2px 2px 0}
@@ -962,6 +965,7 @@ body.anime-mode .caption-picker{display:none}
                 </div>
                 <div class="server-selector" id="server-selector">
                     <div class="server-buttons" id="server-buttons"></div>
+                    <button class="server-btn" id="tv-fullscreen-btn" type="button" title="Fullscreen Player">&#9974; Fullscreen</button>
                     <div class="caption-picker">
                         <button class="server-btn" id="caption-toggle" type="button" aria-expanded="false" aria-controls="caption-dropdown">Download Captions &#9662;</button>
                         <div class="caption-dropdown" id="caption-dropdown">
@@ -1011,7 +1015,6 @@ var DOT = ' \u00B7 ';
 var PAGE_SIZE = 25;                 // 5 x 5 grid
 var TRENDING_MAX_TMDB_PAGES = 25;
 var WATCHED_AT = 0.8;               // mark as watched at 80%
-var AUTO_NEXT_AT = 0.95;            // auto-advance to next episode at 95%
 var CONTINUE_MIN_SECONDS = 60;      // show in "Continue Watching" after 1 minute of playback
 var OPENSUBTITLES_BASE = 'https://api.opensubtitles.com/api/v1';
 var OPENSUBTITLES_KEY_STORAGE = 'cinestream_opensubtitles_api_key_v1';
@@ -1312,6 +1315,11 @@ P.initListeners = function() {
         var b = e.target.closest('[data-action]'); if (!b) return;
         if (b.dataset.action === 'est-start') self._activateEstimate();
         else if (b.dataset.action === 'est-toggle') self.toggleEstimate();
+    });
+    var tvFsBtn = $('tv-fullscreen-btn');
+    if (tvFsBtn) tvFsBtn.addEventListener('click', function() {
+        self.togglePlayerFullscreen(true);
+        if (self.videoIframe) setTimeout(function() { try { self.videoIframe.focus(); } catch (e) {} }, 0);
     });
     this.watchNav.addEventListener('click', function(e) {
         var b = e.target.closest('[data-nav]'); if (b && !b.disabled) self.playAdjacent(b.dataset.nav === 'next' ? 1 : -1);
@@ -3555,7 +3563,6 @@ P._onPlayerSample = function(s) {
     this._renderProgress(false);
     if (s.cur != null) this._handleContinueProgress(t);
     if (s.pct >= WATCHED_AT) this._completeCurrent();
-    if (t.type === 'tv' && !t.autoAdvanced && s.pct >= AUTO_NEXT_AT) this._autoAdvanceEpisode(t);
 };
 
 P._autoAdvanceEpisode = function(t) {
@@ -3609,7 +3616,6 @@ P._estimateTick = function() {
     this._renderProgress(true);
     this._handleContinueProgress(t);
     if (t.lastPct >= WATCHED_AT) this._completeCurrent();
-    if (t.type === 'tv' && !t.autoAdvanced && t.lastPct >= AUTO_NEXT_AT) this._autoAdvanceEpisode(t);
 };
 P.toggleEstimate = function() {
     this.estimateEnabled = !this.estimateEnabled;
@@ -5744,15 +5750,6 @@ Anime.onPlayerMessage = function(event) {
   if (!this.hasCommittedEpisode && currentTime >= this.targetWatchTime) {
     this.hasCommittedEpisode = true;
     this.commitEpisodeWatched();
-  }
-  if (!this._isAnimeMovie && !this.hasAutoAdvanced && duration > 0 && currentTime / duration >= AUTO_NEXT_AT) {
-    var nextEp = this.activeEpisodeNum + 1;
-    if (nextEp <= this.activeEpisodes.length) {
-      this.hasAutoAdvanced = true;
-      if (!this.hasCommittedEpisode) { this.hasCommittedEpisode = true; this.commitEpisodeWatched(); }
-      app.toast('Playing next episode: Episode ' + nextEp, 'info');
-      this.selectEpisode(nextEp);
-    }
   }
 };
 
