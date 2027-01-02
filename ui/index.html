@@ -1501,34 +1501,38 @@ P.showUpdateModal = function(version) {
     installBtn.disabled = false;
     laterBtn.disabled = false;
 
-    if (IS_ANDROID) {
-        msg.textContent = 'CineStream ' + version + ' is available. Download the latest APK from github.com/M3CK4/cinestream/releases/latest.';
-        installBtn.style.display = 'none';
-        laterBtn.textContent = 'OK';
-    } else {
-        msg.textContent = 'CineStream ' + version + ' is available. Install it now?';
-        installBtn.style.display = '';
-        installBtn.textContent = 'Install now';
-        laterBtn.textContent = 'Later';
-        installBtn.onclick = function() {
-            installBtn.disabled = true;
-            laterBtn.disabled = true;
-            if (status) status.textContent = 'Downloading & installing update...';
-            tauri.core.invoke('install_update').catch(function(error) {
-                console.error('CineStream updater failed:', error);
+    msg.textContent = 'CineStream ' + version + ' is available. Install it now?';
+    installBtn.style.display = '';
+    installBtn.textContent = 'Install now';
+    laterBtn.textContent = 'Later';
+    installBtn.onclick = function() {
+        installBtn.disabled = true;
+        laterBtn.disabled = true;
+        if (status) status.textContent = IS_ANDROID ? 'Downloading APK update...' : 'Downloading & installing update...';
+        tauri.core.invoke('install_update').then(function(result) {
+            if (result === 'permission_needed') {
                 installBtn.disabled = false;
                 laterBtn.disabled = false;
-                if (status) status.textContent = 'Could not install the update. Please try again.';
-            });
-        };
-    }
+                if (status) status.textContent = 'Allow "Install unknown apps" for CineStream in Settings, then press Install now again.';
+            } else if (IS_ANDROID) {
+                installBtn.disabled = false;
+                laterBtn.disabled = false;
+                if (status) status.textContent = 'Opening Android installer...';
+                setTimeout(function() { self.hideUpdateModal(); }, 800);
+            }
+        }).catch(function(error) {
+            console.error('CineStream updater failed:', error);
+            installBtn.disabled = false;
+            laterBtn.disabled = false;
+            if (status) status.textContent = 'Could not install the update: ' + (error && error.message ? error.message : String(error || 'Please try again.'));
+        });
+    };
 
     laterBtn.onclick = function() { self.hideUpdateModal(); };
     overlay.onclick = function(e) { if (e.target === overlay && !installBtn.disabled) self.hideUpdateModal(); };
     overlay.classList.add('open');
     setTimeout(function() {
-        var focusTarget = IS_ANDROID ? laterBtn : installBtn;
-        try { focusTarget.focus(); } catch (e) {}
+        try { installBtn.focus(); } catch (e) {}
     }, 60);
 };
 

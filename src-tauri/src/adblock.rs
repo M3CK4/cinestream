@@ -26,6 +26,27 @@ const BLOCKED_AD_HOSTS: &[&str] = &[
     "juicyads.com",
     "onclickads.net",
     "adsterra.com",
+    // Streaming-embed ad & pop-under networks (e.g. Server 2 / vidsrc.to)
+    "acscdn.com",
+    "alwingulla.com",
+    "highperformanceformat.com",
+    "effectivegatecpm.com",
+    "profitablegatecpm.com",
+    "monetag.com",
+    "onclickalgo.com",
+    "clickadu.com",
+    "hilltopads.com",
+    "a-ads.com",
+    "galaksion.com",
+    "realsrv.com",
+    "magsrv.com",
+    "tsyndicate.com",
+    "adskeeper.com",
+    "mgid.com",
+    "rtmark.net",
+    "pemsrv.com",
+    "whos.amung.us",
+    "histats.com",
 ];
 
 const EASYLIST_URL: &str = "https://easylist.to/easylist/easylist.txt";

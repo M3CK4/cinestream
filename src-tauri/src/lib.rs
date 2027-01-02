@@ -201,8 +201,64 @@ fn is_newer_version(remote: &str, current: &str) -> bool {
     }
 }
 
+#[cfg(target_os = "android")]
+mod android_updater {
+    use jni::{
+        objects::{GlobalRef, JClass, JString, JValue},
+        JNIEnv, JavaVM,
+    };
+    use std::sync::OnceLock;
+
+    struct UpdaterBridge {
+        vm: JavaVM,
+        class: GlobalRef,
+    }
+
+    static BRIDGE: OnceLock<UpdaterBridge> = OnceLock::new();
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_cinestream_app_AppUpdater_initNative<'local>(
+        env: JNIEnv<'local>,
+        class: JClass<'local>,
+    ) {
+        let Ok(vm) = env.get_java_vm() else { return };
+        let Ok(class_ref) = env.new_global_ref(class) else { return };
+        let _ = BRIDGE.set(UpdaterBridge { vm, class: class_ref });
+    }
+
+    pub fn install_apk(path: &str) -> Result<String, String> {
+        let bridge = BRIDGE
+            .get()
+            .ok_or_else(|| "Android updater bridge is not initialized.".to_string())?;
+        let mut env = bridge
+            .vm
+            .attach_current_thread()
+            .map_err(|error| error.to_string())?;
+        let jpath = env.new_string(path).map_err(|error| error.to_string())?;
+        let result = env
+            .call_static_method(
+                &bridge.class,
+                "installApk",
+                "(Ljava/lang/String;)Ljava/lang/String;",
+                &[JValue::Object(&jpath)],
+            )
+            .map_err(|error| error.to_string())?
+            .l()
+            .map_err(|error| error.to_string())?;
+        let status: String = env
+            .get_string(&JString::from(result))
+            .map_err(|error| error.to_string())?
+            .into();
+        if let Some(err) = status.strip_prefix("error:") {
+            Err(err.to_string())
+        } else {
+            Ok(status)
+        }
+    }
+}
+
 #[tauri::command]
-async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+async fn install_update(app: tauri::AppHandle) -> Result<String, String> {
     #[cfg(all(desktop, not(debug_assertions)))]
     {
         let update = app
@@ -221,10 +277,83 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
         app.restart()
     }
 
-    #[cfg(any(not(desktop), debug_assertions))]
+    #[cfg(target_os = "android")]
+    {
+        let client = reqwest::Client::builder()
+            .user_agent("CineStream-Updater")
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(120))
+            .build()
+            .map_err(|error| error.to_string())?;
+
+        let response = client
+            .get("https://api.github.com/repos/M3CK4/cinestream/releases/latest")
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+        if !response.status().is_success() {
+            return Err(format!("Could not fetch release info (HTTP {})", response.status()));
+        }
+        let body = response.text().await.map_err(|error| error.to_string())?;
+        let release: serde_json::Value =
+            serde_json::from_str(&body).map_err(|error| error.to_string())?;
+
+        let abi_suffix = if cfg!(target_arch = "aarch64") {
+            "-arm64.apk"
+        } else if cfg!(target_arch = "arm") {
+            "-armv7.apk"
+        } else {
+            return Err("Unsupported Android architecture for in-app updates.".to_string());
+        };
+
+        let download_url = release
+            .get("assets")
+            .and_then(|v| v.as_array())
+            .and_then(|assets| {
+                assets.iter().find(|asset| {
+                    asset
+                        .get("name")
+                        .and_then(|v| v.as_str())
+                        .is_some_and(|name| name.starts_with("CineStream-") && name.ends_with(abi_suffix))
+                })
+            })
+            .and_then(|asset| asset.get("browser_download_url"))
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("No {abi_suffix} APK found in the latest release."))?;
+
+        let apk_response = client
+            .get(download_url)
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+        if !apk_response.status().is_success() {
+            return Err(format!("APK download failed (HTTP {})", apk_response.status()));
+        }
+        let bytes = apk_response.bytes().await.map_err(|error| error.to_string())?;
+        if bytes.is_empty() {
+            return Err("Downloaded APK was empty.".to_string());
+        }
+
+        let updates_dir = app
+            .path()
+            .app_cache_dir()
+            .map_err(|error| error.to_string())?
+            .join("updates");
+        std::fs::create_dir_all(&updates_dir).map_err(|error| error.to_string())?;
+        let apk_path = updates_dir.join("cinestream-update.apk");
+        std::fs::write(&apk_path, &bytes).map_err(|error| error.to_string())?;
+
+        let apk_path_str = apk_path.to_string_lossy().to_string();
+        return tauri::async_runtime::spawn_blocking(move || android_updater::install_apk(&apk_path_str))
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+
+    #[cfg(all(not(target_os = "android"), any(not(desktop), debug_assertions)))]
     {
         let _ = app;
-        Err("Updates can only be installed in a desktop release build.".to_string())
+        Err("Updates can only be installed in a release build.".to_string())
     }
 }
 

@@ -35,10 +35,14 @@ object AdBlock {
   }
 
   fun installForServiceWorkers() {
-    ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
-      override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
-        blockedResponse(request)
-    })
+    try {
+      ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+        override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
+          blockedResponse(request)
+      })
+    } catch (e: Throwable) {
+      android.util.Log.w("CineStream", "ServiceWorker ad blocking unavailable: ${e.message}")
+    }
   }
 
   /** An empty response if the request is an ad, otherwise null (load normally). */
@@ -62,12 +66,12 @@ object AdBlock {
 
   // Android does not report the resource type, so estimate it.
   private fun requestType(request: WebResourceRequest): String {
-    val accept = header(request, "Accept") ?: ""
+    val accept = (header(request, "Accept") ?: "").lowercase()
     val path = request.url.path?.lowercase() ?: ""
     return when {
-      accept.startsWith("text/html") -> "subdocument"
+      accept.startsWith("text/html") || accept.contains("text/html") -> "subdocument"
       accept.startsWith("text/css") || path.endsWith(".css") -> "stylesheet"
-      path.endsWith(".js") -> "script"
+      path.endsWith(".js") || path.endsWith(".mjs") -> "script"
       accept.startsWith("image/") -> "image"
       path.endsWith(".m3u8") || path.endsWith(".ts") || path.endsWith(".mp4") -> "media"
       else -> "xmlhttprequest"
