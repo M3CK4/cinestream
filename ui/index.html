@@ -1063,11 +1063,12 @@ var VIDEO_SERVERS = [
         }
     },
     {
-        id: 'vidsrc', name: 'Server 2',
+        id: 'vidsrc', name: 'Server 2', supportsExternalSubtitles: true,
+        subtitleUrlParam: 'sub_url', subtitleLabelParam: 'sub_label', subtitleLangParam: 'sub_lang',
         buildUrl: function(type, tmdbId, season, episode) {
             return type === 'tv'
-                ? 'https://vidsrc.to/embed/tv/' + tmdbId + '/' + season + '/' + episode
-                : 'https://vidsrc.to/embed/movie/' + tmdbId;
+                ? 'https://vidsrc.sh/embed/tv?tmdb=' + tmdbId + '&season=' + season + '&episode=' + episode
+                : 'https://vidsrc.sh/embed/movie?tmdb=' + tmdbId;
         }
     }
 ];
@@ -3291,8 +3292,13 @@ P._setIframeSrc = function(type, id, season, episode, forceReload, resumeSeconds
             separator = '&';
         }
         if (captionUrl) {
-            src += separator + 'sub_file=' + encodeURIComponent(captionUrl) +
-                '&sub_label=' + encodeURIComponent(caption.label || 'External Subtitle');
+            var subUrlParam = server.subtitleUrlParam || 'sub_file';
+            var subLabelParam = server.subtitleLabelParam || 'sub_label';
+            src += separator + subUrlParam + '=' + encodeURIComponent(captionUrl) +
+                '&' + subLabelParam + '=' + encodeURIComponent(caption.label || 'External Subtitle');
+            if (server.subtitleLangParam && caption.language) {
+                src += '&' + server.subtitleLangParam + '=' + encodeURIComponent(caption.language);
+            }
             separator = '&';
         }
         if (forceReload) src += separator + '_r=' + Date.now();
