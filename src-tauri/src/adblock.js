@@ -10,9 +10,12 @@
         try {
             var url = new URL(typeof value === 'string' ? value : value.url, location.href);
             var host = url.hostname.toLowerCase();
-            return blockedHosts.some(function(domain) {
+            if (blockedHosts.some(function(domain) {
                 return host === domain || host.endsWith('.' + domain);
-            });
+            })) return true;
+            var path = (url.pathname || '').toLowerCase();
+            return path === '/af.js' || path.endsWith('/af.js') ||
+                path.endsWith('/popunder.js') || path.endsWith('/popup.js');
         } catch (error) {
             return false;
         }
@@ -227,11 +230,72 @@
         });
     }
 
+    // Inside embedded players (e.g. Server 2 / vidsrc.to), neutralize known ad
+    // containers and invisible full-screen click-hijack overlays.
+    var AD_SELECTOR = [
+        'ins.adsbygoogle',
+        '[id^="div-gpt-ad"]',
+        '[id*="ad-overlay" i]',
+        '[class*="ad-overlay" i]',
+        '[id*="popunder" i]',
+        '[class*="popunder" i]',
+        '[class*="ad-banner" i]',
+        '[id*="ad-banner" i]',
+        'iframe[src*="doubleclick"]',
+        'iframe[src*="googlesyndication"]',
+        'iframe[src*="popads"]',
+        'iframe[src*="exoclick"]',
+        'iframe[src*="adsterra"]',
+        'iframe[src*="acscdn"]',
+        'iframe[src*="monetag"]'
+    ].join(',');
+
+    function stripEmbedAds() {
+        if (window.top === window || !document.body) return;
+        try {
+            document.querySelectorAll(AD_SELECTOR).forEach(function(el) {
+                el.remove();
+            });
+            var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+            var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+            if (vw < 100 || vh < 100) return;
+
+            // Remove invisible full-screen click-capture overlays (<a> or empty <div>)
+            var candidates = document.querySelectorAll('a[target="_blank"], body > div, body > a');
+            candidates.forEach(function(el) {
+                if (el.tagName !== 'A' && el.tagName !== 'DIV') return;
+                if (el.querySelector && el.querySelector('video, iframe, button, input, select, [role="button"]')) return;
+                var style = window.getComputedStyle(el);
+                if (style.position !== 'fixed' && style.position !== 'absolute') return;
+                var z = parseInt(style.zIndex, 10) || 0;
+                if (z < 999) return;
+                var rect = el.getBoundingClientRect();
+                if (rect.width < vw * 0.75 || rect.height < vh * 0.75) return;
+                var bg = style.backgroundColor || '';
+                var transparent = style.opacity === '0' || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)';
+                var hasText = (el.textContent || '').trim().length > 0;
+                if (transparent && (!hasText || el.tagName === 'A')) {
+                    el.remove();
+                }
+            });
+        } catch (error) {}
+    }
+
     new MutationObserver(function(records) {
         records.forEach(function(record) {
             record.addedNodes.forEach(removeBlockedResources);
         });
+        if (window.top !== window) stripEmbedAds();
     }).observe(document, { childList: true, subtree: true });
+
+    if (window.top !== window) {
+        setInterval(stripEmbedAds, 1500);
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', stripEmbedAds);
+        } else {
+            stripEmbedAds();
+        }
+    }
 })();
 
 

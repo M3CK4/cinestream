@@ -331,8 +331,8 @@ async fn install_update(app: tauri::AppHandle) -> Result<String, String> {
             return Err(format!("APK download failed (HTTP {})", apk_response.status()));
         }
         let bytes = apk_response.bytes().await.map_err(|error| error.to_string())?;
-        if bytes.is_empty() {
-            return Err("Downloaded APK was empty.".to_string());
+        if bytes.len() < 100_000 || !bytes.starts_with(b"PK\x03\x04") {
+            return Err("Downloaded file is not a valid APK.".to_string());
         }
 
         let updates_dir = app
@@ -341,8 +341,10 @@ async fn install_update(app: tauri::AppHandle) -> Result<String, String> {
             .map_err(|error| error.to_string())?
             .join("updates");
         std::fs::create_dir_all(&updates_dir).map_err(|error| error.to_string())?;
+        let tmp_path = updates_dir.join("cinestream-update.apk.tmp");
         let apk_path = updates_dir.join("cinestream-update.apk");
-        std::fs::write(&apk_path, &bytes).map_err(|error| error.to_string())?;
+        std::fs::write(&tmp_path, &bytes).map_err(|error| error.to_string())?;
+        std::fs::rename(&tmp_path, &apk_path).map_err(|error| error.to_string())?;
 
         let apk_path_str = apk_path.to_string_lossy().to_string();
         return tauri::async_runtime::spawn_blocking(move || android_updater::install_apk(&apk_path_str))
@@ -422,7 +424,7 @@ pub fn run() {
             }
             #[cfg(target_os = "android")]
             adblock::android::register(blocker.clone());
-            adblock::start_filter_list_update(blocker);
+            adblock::start_filter_list_update(blocker, app.path().app_cache_dir().ok());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

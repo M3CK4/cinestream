@@ -38,6 +38,14 @@
             android:name="android.support.FILE_PROVIDER_PATHS"
             android:resource="@xml/file_paths" />
         </provider>
+
+        <receiver
+          android:name=".UpdateInstallReceiver"
+          android:exported="false">
+          <intent-filter>
+            <action android:name="com.cinestream.app.INSTALL_STATUS" />
+          </intent-filter>
+        </receiver>
     </application>
 </manifest>
 

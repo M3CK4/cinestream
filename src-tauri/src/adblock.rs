@@ -47,6 +47,59 @@ const BLOCKED_AD_HOSTS: &[&str] = &[
     "pemsrv.com",
     "whos.amung.us",
     "histats.com",
+    "admaven.com",
+    "ad-maven.com",
+    "popmyads.com",
+    "trafficstars.com",
+    "clickaine.com",
+    "bidvertiser.com",
+    "zeroredirect1.com",
+    "onclkds.com",
+    "a-mo.net",
+    "richads.com",
+    "adspyglass.com",
+    "plugrush.com",
+    "bidgear.com",
+    "adcash.com",
+    "yllix.com",
+    "evadav.com",
+    "pushame.com",
+    "notix.io",
+    "propush.me",
+    "al5sm.com",
+    "izooto.com",
+    "bvtpk.com",
+    "jads.co",
+    "syndication.exdynsrv.com",
+    "creative.xlviiirdr.com",
+    "xlviiirdr.com",
+    "magsrv.com",
+    "shorte.st",
+    "adf.ly",
+    "ouo.io",
+    "shrinkme.io",
+    "linkvertise.com",
+];
+
+// Built-in path/domain rules for aggressive streaming-embed popups & redirects
+// (loaded immediately before remote lists finish downloading).
+const STREAMING_AD_RULES: &[&str] = &[
+    "||vidsrc.to/af.js^",
+    "||vidsrc.me/af.js^",
+    "||vidsrc.xyz/af.js^",
+    "||vidsrc.net/af.js^",
+    "||vidsrc.icu/af.js^",
+    "||vidsrc.to/ads^",
+    "||vidsrc.to/popup^",
+    "/af.js$script,third-party",
+    "/popunder.js$script",
+    "/popup.js$script",
+    "||acscdn.com^$all",
+    "||alwingulla.com^$all",
+    "||monetag.com^$all",
+    "||effectivegatecpm.com^$all",
+    "||profitablegatecpm.com^$all",
+    "||highperformanceformat.com^$all",
 ];
 
 const EASYLIST_URL: &str = "https://easylist.to/easylist/easylist.txt";
@@ -54,8 +107,23 @@ const EASYPRIVACY_URL: &str = "https://easylist.to/easylist/easyprivacy.txt";
 // Extra lists aimed at the pop-up ad networks that streaming embeds tend to use.
 const UBLOCK_FILTERS_URL: &str =
     "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt";
+const UBLOCK_BADWARE_URL: &str =
+    "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt";
+const UBLOCK_RESOURCE_ABUSE_URL: &str =
+    "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/resource-abuse.txt";
+const ADGUARD_BASE_URL: &str =
+    "https://filters.adtidy.org/extension/ublock/filters/2.txt";
 const PETER_LOWE_URL: &str =
     "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext";
+const FILTER_LIST_URLS: &[(&str, &str)] = &[
+    ("easylist.txt", EASYLIST_URL),
+    ("easyprivacy.txt", EASYPRIVACY_URL),
+    ("ublock-filters.txt", UBLOCK_FILTERS_URL),
+    ("ublock-badware.txt", UBLOCK_BADWARE_URL),
+    ("ublock-resource-abuse.txt", UBLOCK_RESOURCE_ABUSE_URL),
+    ("adguard-base.txt", ADGUARD_BASE_URL),
+    ("peter-lowe.txt", PETER_LOWE_URL),
+];
 const MAX_FILTER_LIST_SIZE: usize = 16 * 1024 * 1024;
 const TMDB_API_ORIGIN: &str = "https://api.themoviedb.org";
 const ANILIST_API_ORIGIN: &str = "https://graphql.anilist.co";
@@ -165,6 +233,7 @@ fn engine_from_lists(lists: &[String]) -> Engine {
     let fallback_rules = BLOCKED_AD_HOSTS
         .iter()
         .map(|domain| format!("||{domain}^"))
+        .chain(STREAMING_AD_RULES.iter().map(|rule| (*rule).to_string()))
         .collect::<Vec<_>>()
         .join("\n");
     filter_set.add_filter_list(fallback_rules, parse_options);
@@ -174,7 +243,29 @@ fn engine_from_lists(lists: &[String]) -> Engine {
     Engine::new_with_filter_set(filter_set)
 }
 
-pub fn start_filter_list_update(blocker: AdBlocker) {
+pub fn start_filter_list_update(blocker: AdBlocker, cache_dir: Option<std::path::PathBuf>) {
+    let list_cache_dir = cache_dir.map(|dir| dir.join("adblock-lists"));
+
+    // 1. Load cached filter lists immediately so Server 2 ads are blocked
+    //    from the very first second after app launch (no download wait).
+    if let Some(dir) = list_cache_dir.clone() {
+        let cached_blocker = blocker.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let mut cached = Vec::new();
+            for (name, _) in FILTER_LIST_URLS {
+                if let Ok(text) = std::fs::read_to_string(dir.join(name)) {
+                    if !text.trim().is_empty() {
+                        cached.push(text);
+                    }
+                }
+            }
+            if !cached.is_empty() {
+                let _ = cached_blocker.replace_filter_lists(&cached);
+            }
+        });
+    }
+
+    // 2. Refresh lists from the network in the background and update cache.
     tauri::async_runtime::spawn(async move {
         let client = match reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
@@ -188,17 +279,30 @@ pub fn start_filter_list_update(blocker: AdBlocker) {
             }
         };
 
+        if let Some(ref dir) = list_cache_dir {
+            let _ = std::fs::create_dir_all(dir);
+        }
+
         // One list failing must not throw away the others.
         let mut lists = Vec::new();
-        for url in [
-            EASYLIST_URL,
-            EASYPRIVACY_URL,
-            UBLOCK_FILTERS_URL,
-            PETER_LOWE_URL,
-        ] {
+        for (name, url) in FILTER_LIST_URLS {
             match download_filter_list(&client, url).await {
-                Ok(list) => lists.push(list),
-                Err(error) => eprintln!("CineStream skipped a filter list: {error}"),
+                Ok(list) => {
+                    if let Some(ref dir) = list_cache_dir {
+                        let _ = std::fs::write(dir.join(name), &list);
+                    }
+                    lists.push(list);
+                }
+                Err(error) => {
+                    eprintln!("CineStream skipped a filter list ({name}): {error}");
+                    if let Some(ref dir) = list_cache_dir {
+                        if let Ok(cached) = std::fs::read_to_string(dir.join(name)) {
+                            if !cached.trim().is_empty() {
+                                lists.push(cached);
+                            }
+                        }
+                    }
+                }
             }
         }
         if lists.is_empty() {

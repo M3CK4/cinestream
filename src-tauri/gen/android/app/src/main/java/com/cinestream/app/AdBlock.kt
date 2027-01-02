@@ -52,6 +52,14 @@ object AdBlock {
     if (url.scheme != "http" && url.scheme != "https") return null
     if (url.host == "tauri.localhost" || url.host == "ipc.localhost") return null
 
+    val path = request.url.path?.lowercase() ?: ""
+    if (path == "/af.js" || path.endsWith("/af.js") || path.endsWith("/popunder.js") || path.endsWith("/popup.js")) {
+      return WebResourceResponse(
+        "text/plain", "utf-8", 204, "No Content",
+        emptyMap<String, String>(), ByteArrayInputStream(ByteArray(0))
+      )
+    }
+
     val source = header(request, "Referer") ?: "http://tauri.localhost/"
     if (!shouldBlock(url.toString(), source, requestType(request), request.method)) return null
 
