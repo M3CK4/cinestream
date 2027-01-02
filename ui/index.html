@@ -1072,6 +1072,23 @@ var VIDEO_SERVERS = [
     }
 ];
 
+var SPECIAL_EPISODES = [
+    {
+        matchTitle: function(title) {
+            var norm = String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            return norm === 'dexter resurrection';
+        },
+        season: 2,
+        episode: 10,
+        title: 'Episode 10',
+        server: {
+            id: 'okru_dexter_res_s2e10',
+            name: 'Server 3',
+            buildUrl: function() { return 'https://ok.ru/videoembed/17628853308154?nochat=1'; }
+        }
+    }
+];
+
 // ---------- small helpers ----------
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function numOf(v) { if (typeof v === 'string' && v.trim() !== '' && isFinite(v)) v = parseFloat(v); return (typeof v === 'number' && isFinite(v)) ? v : null; }
@@ -3048,19 +3065,49 @@ P._renderTVDetails = function(details) {
     this.loadSeasonEpisodes(details.id);
 };
 
+P._getSpecialSeasonEpisodes = function(season) {
+    if (!this.activeMedia || this.activeMedia.media_type !== 'tv') return [];
+    var title = this.activeMedia.name || this.activeMedia.title || '';
+    var s = Number(season);
+    return SPECIAL_EPISODES.filter(function(entry) {
+        return entry.season === s && entry.matchTitle(title);
+    });
+};
+
+P._getSpecialEpisode = function(type, season, episode) {
+    if (type !== 'tv' || !this.activeMedia) return null;
+    var title = this.activeMedia.name || this.activeMedia.title || '';
+    var s = Number(season), e = Number(episode);
+    for (var i = 0; i < SPECIAL_EPISODES.length; i++) {
+        var entry = SPECIAL_EPISODES[i];
+        if (entry.season === s && entry.episode === e && entry.matchTitle(title)) return entry;
+    }
+    return null;
+};
+
 P.loadSeasonEpisodes = function(tvId) {
     var self = this, grid = document.getElementById('series-episode-grid'), season = this.viewSeason;
     if (!grid) return;
     grid.innerHTML = '<li style="grid-column:1/-1;padding:14px;color:var(--text-muted);text-align:center;"><div class="spinner"></div></li>';
     this.tmdb('/tv/' + tvId + '/season/' + season + '?language=en-US').then(function(sd) {
         if (season !== self.viewSeason) return;          // user switched again meanwhile
-        if (!sd || !sd.episodes) { grid.innerHTML = '<li style="grid-column:1/-1;padding:14px;color:var(--text-muted);text-align:center;">Failed to load episodes.</li>'; return; }
-        var eps = sd.episodes.filter(function(e) {
+        var specials = self._getSpecialSeasonEpisodes(season);
+        if ((!sd || !sd.episodes) && !specials.length) { grid.innerHTML = '<li style="grid-column:1/-1;padding:14px;color:var(--text-muted);text-align:center;">Failed to load episodes.</li>'; return; }
+        var eps = (sd && sd.episodes ? sd.episodes : []).filter(function(e) {
             return e.episode_type !== 'clip' && self._isReleasedDate(e.air_date) && self._hasPlayableLink('tv', tvId, season, e.episode_number);
         });
-        self._seriesGridEpisodes = eps.map(function(ep) {
+        var gridEps = eps.map(function(ep) {
             return { season: season, episode: ep.episode_number, title: ep.name || 'Episode ' + ep.episode_number };
         });
+        specials.forEach(function(sp) {
+            if (!gridEps.some(function(ep) { return ep.episode === sp.episode; })) {
+                gridEps.push({ season: season, episode: sp.episode, title: sp.title || 'Episode ' + sp.episode });
+                var spKey = season + '-' + sp.episode;
+                if (!self.episodeTitles[spKey]) self.episodeTitles[spKey] = sp.title || 'Episode ' + sp.episode;
+            }
+        });
+        gridEps.sort(function(a, b) { return a.episode - b.episode; });
+        self._seriesGridEpisodes = gridEps;
         eps.forEach(function(ep) {
             var key = season + '-' + ep.episode_number;
             if (ep.runtime) self.episodeRuntimes[key] = ep.runtime;
@@ -3178,8 +3225,21 @@ P._renderMovieDetails = function(details) {
 };
 
 /* ---------------- Player / servers ---------------- */
+P._getAvailableServers = function(type, season, episode) {
+    var list = VIDEO_SERVERS.slice();
+    var sp = this._getSpecialEpisode(type, season, episode);
+    if (sp && sp.server) list.push(sp.server);
+    return list;
+};
+
 P.getActiveServer = function() {
-    for (var i = 0; i < VIDEO_SERVERS.length; i++) if (VIDEO_SERVERS[i].id === this.activeServerId) return VIDEO_SERVERS[i];
+    var a = this._lastIframeArgs;
+    var servers = this._getAvailableServers(
+        a ? a.type : (this.activeMedia ? this.activeMedia.media_type : null),
+        a ? a.season : this.activeSeason,
+        a ? a.episode : this.activeEpisode
+    );
+    for (var i = 0; i < servers.length; i++) if (servers[i].id === this.activeServerId) return servers[i];
     return VIDEO_SERVERS[0];
 };
 
@@ -3299,7 +3359,13 @@ P._setIframeSrc = function(type, id, season, episode, forceReload, resumeSeconds
 };
 P.renderServerSelector = function() {
     var self = this, activeId = this.getActiveServer().id, html = '<span class="server-label">Server</span>';
-    VIDEO_SERVERS.forEach(function(s) { html += '<button type="button" class="server-btn' + (s.id === activeId ? ' active' : '') + '" data-server-id="' + s.id + '">' + esc(s.name) + '</button>'; });
+    var a = this._lastIframeArgs;
+    var servers = this._getAvailableServers(
+        a ? a.type : (this.activeMedia ? this.activeMedia.media_type : null),
+        a ? a.season : this.activeSeason,
+        a ? a.episode : this.activeEpisode
+    );
+    servers.forEach(function(s) { html += '<button type="button" class="server-btn' + (s.id === activeId ? ' active' : '') + '" data-server-id="' + s.id + '">' + esc(s.name) + '</button>'; });
     this.serverButtons.innerHTML = html;
     this.serverButtons.querySelectorAll('.server-btn').forEach(function(b) { b.addEventListener('click', function() { self.switchServer(b.dataset.serverId); }); });
     this._syncCaptionKeyUI();
@@ -3311,7 +3377,9 @@ P.renderServerSelector = function() {
 P.switchServer = function(serverId) {
     if (serverId === this.activeServerId) return;
     this.activeServerId = serverId;
-    localStorage.setItem('cinestream_server', serverId);
+    if (VIDEO_SERVERS.some(function(s) { return s.id === serverId; })) {
+        localStorage.setItem('cinestream_server', serverId);
+    }
     if (!this._lastIframeArgs) { this.renderServerSelector(); return; }
     this.hidePlayerStuckBanner();
     var a = this._lastIframeArgs, t = this.track;
@@ -3321,8 +3389,16 @@ P.switchServer = function(serverId) {
     this.toast('Switched to ' + this.getActiveServer().name, 'info');
 };
 P.tryNextServer = function() {
-    var idx = VIDEO_SERVERS.indexOf(this.getActiveServer());
-    this.switchServer(VIDEO_SERVERS[(idx + 1) % VIDEO_SERVERS.length].id);
+    var a = this._lastIframeArgs;
+    var servers = this._getAvailableServers(
+        a ? a.type : (this.activeMedia ? this.activeMedia.media_type : null),
+        a ? a.season : this.activeSeason,
+        a ? a.episode : this.activeEpisode
+    );
+    var active = this.getActiveServer();
+    var idx = -1;
+    for (var i = 0; i < servers.length; i++) if (servers[i].id === active.id) { idx = i; break; }
+    this.switchServer(servers[(idx + 1) % servers.length].id);
 };
 P.reloadPlayer = function() {
     if (!this._lastIframeArgs) return;
